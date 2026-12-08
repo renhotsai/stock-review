@@ -1,7 +1,7 @@
 'use client';
 
 import type { Stock } from '@/lib/db';
-import { calculateValuation, getPriceStatus } from '@/lib/valuation';
+import { calculateValuation, getFairBandUpper, getPriceStatus } from '@/lib/valuation';
 import PriceStatusBadge from './PriceStatusBadge';
 import ScoreBadge from './ScoreBadge';
 import { useTranslation } from '@/contexts/LanguageContext';
@@ -27,11 +27,14 @@ export default function ValuationCard({ stock, currentPrice }: ValuationCardProp
   // Price range bar math
   let rangeBar: { greenFlex: number; yellowFlex: number; redFlex: number; markerPct: number } | null = null;
   if (fairValue != null && reviewValue != null) {
-    const min = fairValue * 0.7;
-    const max = reviewValue * 1.3;
+    // For Asset stocks with multiplier > 1, review (BVPS) < fair, so the
+    // yellow band collapses to zero width instead of going negative.
+    const upper = getFairBandUpper(fairValue, reviewValue);
+    const min = Math.min(fairValue, reviewValue) * 0.7;
+    const max = upper * 1.3;
     const span = max - min;
     const fairPct = ((fairValue - min) / span) * 100;
-    const reviewPct = ((reviewValue - min) / span) * 100;
+    const reviewPct = ((upper - min) / span) * 100;
     const markerPct = currentPrice != null
       ? Math.min(100, Math.max(0, ((currentPrice - min) / span) * 100))
       : -1;
