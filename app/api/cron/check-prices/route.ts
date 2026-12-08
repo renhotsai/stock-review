@@ -7,6 +7,12 @@ import { missingAlertConfig, sendPriceAlert } from '@/lib/resend';
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
+function toNumber(value: unknown): number | null {
+  if (value == null) return null;
+  const n = typeof value === 'number' ? value : parseFloat(String(value));
+  return Number.isFinite(n) ? n : null;
+}
+
 function isAuthorized(authHeader: string | null, secret: string): boolean {
   const expected = Buffer.from(`Bearer ${secret}`);
   const actual = Buffer.from(authHeader ?? '');
@@ -62,7 +68,11 @@ export async function GET(request: Request) {
     const failed: { symbol: string; error: string }[] = [];
 
     for (const stock of stocks) {
-      if (!stock.entry_price) continue;
+      // DECIMAL columns come back from Neon as strings despite the Stock type,
+      // so convert before doing math or calling toFixed.
+      const entryPrice = toNumber(stock.entry_price);
+      const reviewPrice = toNumber(stock.review_price);
+      if (!entryPrice) continue;
       const priceResult = priceBySymbol.get(stock.symbol.toUpperCase());
 
       if (!priceResult || priceResult.price === null) {
@@ -70,7 +80,7 @@ export async function GET(request: Request) {
         continue;
       }
 
-      if (priceResult.price > stock.entry_price) continue;
+      if (priceResult.price > entryPrice) continue;
 
       // One bad stock must not abort the whole run, so handle each separately.
       try {
@@ -90,14 +100,14 @@ export async function GET(request: Request) {
           symbol: stock.symbol,
           name: priceResult.name ?? stock.name,
           currentPrice: priceResult.price,
-          entryPrice: stock.entry_price,
-          reviewPrice: stock.review_price,
+          entryPrice,
+          reviewPrice,
           type: stock.type,
         });
 
         await sql`
           INSERT INTO notifications (symbol, current_price, entry_price)
-          VALUES (${stock.symbol}, ${priceResult.price}, ${stock.entry_price})
+          VALUES (${stock.symbol}, ${priceResult.price}, ${entryPrice})
         `;
 
         alerts.push(stock.symbol);
