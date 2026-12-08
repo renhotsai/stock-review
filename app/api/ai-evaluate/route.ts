@@ -103,7 +103,7 @@ Return ONLY a valid JSON object with exactly these fields and values:
   "expected_dividend":  number | null,   // Annual dividend per share in dollars
   "dividend_return_rate": number | null, // Target dividend yield as decimal (e.g. 0.04 = 4%)
   "bvps":               number | null,   // Book value per share (null if negative or not applicable)
-  "discount_factor":    number | null    // Asset type discount (e.g. 0.8)
+  "discount_factor":    number | null    // Asset: BVPS multiplier (1 = book value, >1 = premium, e.g. 1.2 for BRK.B)
 }
 
 Rules:
@@ -112,6 +112,7 @@ Rules:
 - int_cov: NO_DEBT if D/E < 0.5; ABOVE_10 if interest coverage > 10x; ABOVE_4 if 4–10x; NO if < 4x
 - moat: Consider brand strength, pricing power, network effects, cost advantages, switching costs
 - growth_rate: Conservative PE multiple reflecting sustainable growth (10–30 range); e.g. 15 for 5% grower, 20 for 10% grower
+- discount_factor: BVPS multiplier for Asset stocks, NOT a discount. 1.0 = fair at book value; >1 for quality compounders; <1 if the book is low quality
 - dividend_return_rate: typical target yield for this sector (e.g. 0.03–0.05 for blue-chip consumer staples)
 - Use EMPTY only when truly no data is available`;
 }

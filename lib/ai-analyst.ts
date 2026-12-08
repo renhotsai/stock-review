@@ -27,7 +27,7 @@ function sanitizePayload(raw: Record<string, unknown>, ticker: string): StockAIP
     expected_dividend: safeNum(raw.expected_dividend),
     dividend_return_rate: safeNum(raw.dividend_return_rate) ?? 0.04,
     bvps: safeNum(raw.bvps),
-    discount_factor: safeNum(raw.discount_factor) ?? 0.8,
+    discount_factor: safeNum(raw.discount_factor) ?? 1,
     // F.A.C.T.S
     eps:           pick(raw.eps,           ['YES', 'NO', 'EMPTY'],                             'EMPTY'),
     fcf:           pick(raw.fcf,           ['YES', 'NO', 'EMPTY'],                             'EMPTY'),
@@ -68,7 +68,7 @@ First, classify it into ONE of these types:
 Then fill in the valuation fields based on the type you chose:
 - If Growth:    provide eps_value (TTM EPS) and growth_rate (reasonable PE multiple, e.g. 15–25). Set expected_dividend, dividend_return_rate, bvps, discount_factor to null.
 - If Dividends: provide expected_dividend (annual dividend/share) and dividend_return_rate (target yield, e.g. 0.04). Set growth_rate, bvps, discount_factor to null.
-- If Asset:     provide bvps (book value per share) and discount_factor (use 0.8). Set eps_value, growth_rate, expected_dividend, dividend_return_rate to null.
+- If Asset:     provide bvps (book value per share) and discount_factor (a BVPS multiplier: 1 = buy at book value, >1 = premium to book for high-quality compounders such as BRK.B at 1.2, <1 = require a discount to book). Set eps_value, growth_rate, expected_dividend, dividend_return_rate to null.
 
 Return ONLY a valid JSON object with exactly these fields:
 

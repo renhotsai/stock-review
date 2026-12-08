@@ -42,7 +42,7 @@ async function main() {
     "expected_dividend DECIMAL(10,4)",
     "dividend_return_rate DECIMAL(10,4) DEFAULT 0.04",
     "bvps DECIMAL(10,4)",
-    "discount_factor DECIMAL(10,4) DEFAULT 0.8",
+    "discount_factor DECIMAL(10,4) DEFAULT 1.0",
     "notes TEXT DEFAULT ''",
   ];
 

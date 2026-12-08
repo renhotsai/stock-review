@@ -54,9 +54,9 @@ export default function ValuationCard({ stock, currentPrice }: ValuationCardProp
   ];
 
   const typeLabel =
-    stock.type === 'Growth' ? 'EPS × Growth Rate' :
-    stock.type === 'Dividends' ? 'Dividend ÷ Return Rate' :
-    'BVPS × Discount Factor';
+    stock.type === 'Growth' ? t('valuationCard.formulaGrowth') :
+    stock.type === 'Dividends' ? t('valuationCard.formulaDividends') :
+    t('valuationCard.formulaAsset');
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6">

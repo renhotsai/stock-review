@@ -33,11 +33,11 @@ await sql`
     ADD COLUMN IF NOT EXISTS tech_risk            VARCHAR(20) DEFAULT 'EMPTY',
     ADD COLUMN IF NOT EXISTS mgmt_risk            VARCHAR(20) DEFAULT 'EMPTY',
     ADD COLUMN IF NOT EXISTS eps_value            DECIMAL(10,4),
-    ADD COLUMN IF NOT EXISTS growth_rate          DECIMAL(5,4),
+    ADD COLUMN IF NOT EXISTS growth_rate          DECIMAL(10,2),
     ADD COLUMN IF NOT EXISTS expected_dividend    DECIMAL(10,4),
     ADD COLUMN IF NOT EXISTS dividend_return_rate DECIMAL(5,4) DEFAULT 0.04,
     ADD COLUMN IF NOT EXISTS bvps                 DECIMAL(10,4),
-    ADD COLUMN IF NOT EXISTS discount_factor      DECIMAL(5,4) DEFAULT 0.8,
+    ADD COLUMN IF NOT EXISTS discount_factor      DECIMAL(4,2) DEFAULT 1.0,
     ADD COLUMN IF NOT EXISTS notes                TEXT DEFAULT ''
 `;
 

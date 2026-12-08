@@ -43,3 +43,15 @@ test('unknown when price or fair value missing', () => {
   assert.equal(getPriceStatus(null, 100, 120), 'unknown');
   assert.equal(getPriceStatus(100, null, null), 'unknown');
 });
+
+test('Asset: missing BVPS multiplier defaults to 1 (fair = book value)', () => {
+  const { fairValue, reviewValue } = calculateValuation({ type: 'Asset', bvps: 100, discount_factor: null });
+  assert.equal(fairValue, 100);
+  assert.equal(reviewValue, 100);
+});
+
+test('Growth: fair = EPS × PE multiple (growth_rate stores PE), review = fair × 1.2', () => {
+  const { fairValue, reviewValue } = calculateValuation({ type: 'Growth', eps_value: 4, growth_rate: 25.45 });
+  assert.ok(Math.abs(fairValue - 101.8) < 1e-9);
+  assert.ok(Math.abs(reviewValue - 122.16) < 1e-9);
+});
