@@ -80,7 +80,10 @@ Open [http://localhost:3000](http://localhost:3000).
 | `FMP_API_KEY` | Financial Modeling Prep API key |
 | `OPENAI_API_KEY` | OpenAI API key |
 | `RESEND_API_KEY` | Resend email API key |
-| `NOTIFICATION_EMAIL` | Where price alerts are sent (must be the Resend account's email while sending from `onboarding@resend.dev`) |
+| `EMAIL_PROVIDER` | `gmail` or `resend` (default `resend`) |
+| `GMAIL_USER` / `GMAIL_APP_PASSWORD` | Gmail address and app password, when `EMAIL_PROVIDER=gmail` |
+| `EMAIL_FROM` | Optional Resend sender, e.g. `Stock Review <alerts@your-domain.com>` (needs a verified domain) |
+| `NOTIFICATION_EMAIL` | Fallback recipient for stocks with no owner. Alerts otherwise go to each stock owner's login email |
 | `CRON_SECRET` | Required. Bearer token for `/api/cron/check-prices`; the endpoint refuses to run without it |
 
 ### Price-alert scheduling
