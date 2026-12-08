@@ -20,10 +20,10 @@ const STOCKS = [
   },
   {
     symbol: 'BRK.B', name: 'Berkshire Hathaway Inc.',     type: 'Asset',
-    score: 7,   entry_price: 249.71, review_price: 208.09, added_date: '2020-08-16',
+    score: 7,   entry_price: 312.00, review_price: 260.00, added_date: '2020-08-16',
     eps: 'YES', fcf: 'YES', roe: 'YES', int_cov: 'NO_DEBT', moat: 'TWO_MOATS',
     net_margin: 'ABOVE_10', has_dividends: 'NO', policy: 'YES', tech_risk: 'LOW', mgmt_risk: 'LOW',
-    bvps: 260.0, discount_factor: 0.96, notes: 'Buffett holding company, asset play',
+    bvps: 260.0, discount_factor: 1.2, notes: 'Buffett holding company, asset play',
   },
   {
     symbol: 'COST',  name: 'Costco Wholesale Corp.',      type: 'Growth',
