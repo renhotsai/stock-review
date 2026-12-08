@@ -1,4 +1,4 @@
-import { Stock } from '@/lib/db';
+import type { Stock } from '@/lib/db';
 
 export interface ValuationResult {
   fairValue: number | null;
@@ -76,6 +76,17 @@ export function calculateScore(stock: Stock): number {
   return Math.max(0, Math.min(10, score));
 }
 
+/**
+ * Price status, matching the Sheets colour rules:
+ *   price <= fair (Entry)  → undervalued (green, also the alert threshold)
+ *   price <= review        → fair (yellow)
+ *   otherwise              → overvalued (red)
+ *
+ * For Asset stocks with a BVPS multiplier > 1 (e.g. BRK.B at 1.2×),
+ * fair (BVPS × multiplier) is above review (pure BVPS). The buy point stays
+ * at fair, so there is no yellow band: <= fair is undervalued, > fair is
+ * overvalued.
+ */
 export function getPriceStatus(
   currentPrice: number | null,
   fairValue: number | null,
@@ -86,4 +97,12 @@ export function getPriceStatus(
   if (currentPrice <= fairValue) return 'undervalued';
   if (reviewValue != null && currentPrice <= reviewValue) return 'fair';
   return 'overvalued';
+}
+
+/**
+ * Upper edge of the yellow ("fair") band. Equals fair value when review is
+ * missing or below fair (Asset stocks with multiplier > 1), so the band is empty.
+ */
+export function getFairBandUpper(fairValue: number, reviewValue: number | null): number {
+  return reviewValue != null && reviewValue > fairValue ? reviewValue : fairValue;
 }
