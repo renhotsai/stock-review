@@ -34,7 +34,7 @@ export default async function EditStockPage({ params }: { params: { id: string }
     expected_dividend: stock.expected_dividend != null ? String(stock.expected_dividend) : '',
     dividend_return_rate: stock.dividend_return_rate != null ? String(stock.dividend_return_rate) : '0.04',
     bvps: stock.bvps != null ? String(stock.bvps) : '',
-    discount_factor: stock.discount_factor != null ? String(stock.discount_factor) : '0.8',
+    discount_factor: stock.discount_factor != null ? String(stock.discount_factor) : '1',
     notes: stock.notes ?? '',
   };
 

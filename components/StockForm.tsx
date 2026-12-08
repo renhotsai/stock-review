@@ -65,7 +65,7 @@ function stockToFormPreview(data: FormData): Partial<Stock> {
     expected_dividend: data.expected_dividend ? parseFloat(data.expected_dividend) : null,
     dividend_return_rate: parseFloat(data.dividend_return_rate) || 0.04,
     bvps: data.bvps ? parseFloat(data.bvps) : null,
-    discount_factor: parseFloat(data.discount_factor) || 0.8,
+    discount_factor: parseFloat(data.discount_factor) || 1,
   } as Partial<Stock>;
 }
 
@@ -207,7 +207,7 @@ export default function StockForm({ initialData, mode }: Props) {
       expected_dividend: initialData?.expected_dividend ?? '',
       dividend_return_rate: initialData?.dividend_return_rate ?? '0.04',
       bvps: initialData?.bvps ?? '',
-      discount_factor: initialData?.discount_factor ?? '0.8',
+      discount_factor: initialData?.discount_factor ?? '1',
       notes: initialData?.notes ?? '',
     },
   });
@@ -280,7 +280,7 @@ export default function StockForm({ initialData, mode }: Props) {
         moat: 'EMPTY', net_margin: 'EMPTY', has_dividends: 'EMPTY',
         policy: 'EMPTY', tech_risk: 'EMPTY', mgmt_risk: 'EMPTY',
         eps_value: '', growth_rate: '', expected_dividend: '',
-        dividend_return_rate: '0.04', bvps: '', discount_factor: '0.8',
+        dividend_return_rate: '0.04', bvps: '', discount_factor: '1',
         notes: '',
       };
       reset({ ...cleanDefaults, ...newValues });
@@ -316,7 +316,7 @@ export default function StockForm({ initialData, mode }: Props) {
       expected_dividend: data.expected_dividend ? parseFloat(data.expected_dividend) : null,
       dividend_return_rate: parseFloat(data.dividend_return_rate) || 0.04,
       bvps: data.bvps ? parseFloat(data.bvps) : null,
-      discount_factor: parseFloat(data.discount_factor) || 0.8,
+      discount_factor: parseFloat(data.discount_factor) || 1,
       notes: data.notes,
       entry_price: preview?.fairValue ?? null,
       review_price: preview?.reviewValue ?? null,
@@ -561,6 +561,10 @@ export default function StockForm({ initialData, mode }: Props) {
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('stockForm.step3.growthRate')}</label>
                     <input {...register('growth_rate')} type="number" step="0.1" placeholder="e.g. 15" className={inputClass} />
+                    <p className="text-xs text-gray-400 mt-1">{t('stockForm.step3.growthRateHint')}</p>
+                    {watchedData.growth_rate !== '' && parseFloat(watchedData.growth_rate) < 1 && (
+                      <p className="text-xs text-amber-600 mt-1">{t('stockForm.step3.growthRateWarning')}</p>
+                    )}
                   </div>
                 </>
               )}
@@ -587,7 +591,7 @@ export default function StockForm({ initialData, mode }: Props) {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('stockForm.step3.discountFactor')}</label>
-                    <input {...register('discount_factor')} type="number" step="0.01" placeholder="e.g. 0.8" className={inputClass} />
+                    <input {...register('discount_factor')} type="number" step="0.01" placeholder="e.g. 1.2" className={inputClass} />
                     <p className="text-xs text-gray-400 mt-1">{t('stockForm.step3.discountFactorHint')}</p>
                   </div>
                 </>

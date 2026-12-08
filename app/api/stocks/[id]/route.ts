@@ -68,7 +68,7 @@ export async function PUT(
         expected_dividend    = ${expected_dividend ?? null},
         dividend_return_rate = ${dividend_return_rate ?? 0.04},
         bvps                 = ${bvps ?? null},
-        discount_factor      = ${discount_factor ?? 0.8},
+        discount_factor      = ${discount_factor ?? 1},
         notes                = ${notes ?? ''},
         data_source          = ${data_source ?? null},
         price_as_of          = ${price_as_of ?? null},

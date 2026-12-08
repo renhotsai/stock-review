@@ -56,11 +56,11 @@ export interface Stock {
   mgmt_risk: string;
   // Valuation inputs
   eps_value: number | null;
-  growth_rate: number | null;
+  growth_rate: number | null;        // PE multiple (本益比倍數), not a growth rate
   expected_dividend: number | null;
   dividend_return_rate: number;
   bvps: number | null;
-  discount_factor: number;
+  discount_factor: number;           // BVPS multiplier (BVPS 倍數), >1 = premium
   notes: string;
   // AI metadata
   data_source: string | null;
@@ -144,7 +144,7 @@ export async function setupDatabase() {
       expected_dividend    DECIMAL(10,2),
       dividend_return_rate DECIMAL(6,4)  DEFAULT 0.04,
       bvps                 DECIMAL(10,2),
-      discount_factor      DECIMAL(4,2)  DEFAULT 0.8,
+      discount_factor      DECIMAL(4,2)  DEFAULT 1.0,
       notes                TEXT          DEFAULT ''
     )
   `;
@@ -165,7 +165,7 @@ export async function setupDatabase() {
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS expected_dividend    DECIMAL(10,2)`;
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS dividend_return_rate DECIMAL(6,4) DEFAULT 0.04`;
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS bvps                 DECIMAL(10,2)`;
-  await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS discount_factor      DECIMAL(4,2) DEFAULT 0.8`;
+  await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS discount_factor      DECIMAL(4,2) DEFAULT 1.0`;
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS notes                TEXT DEFAULT ''`;
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS data_source          VARCHAR(200) DEFAULT ''`;
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS price_as_of          DATE`;

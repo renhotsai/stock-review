@@ -177,13 +177,15 @@
     "step3": {
       "title": "估值輸入",
       "eps": "EPS (每股盈利)",
-      "growthRate": "成長倍數 (Growth Rate)",
+      "growthRate": "本益比倍數 (PE Multiple)",
+      "growthRateHint": "合理價 = EPS × 本益比，一般 15–25",
+      "growthRateWarning": "本益比倍數通常 ≥ 5，請勿填成長率百分比（如 0.15）",
       "annualDividend": "年化股息 (Expected Dividend)",
       "returnRate": "目標殖利率 (Return Rate)",
       "returnRateHint": "預設 4% = 0.04",
       "bvps": "每股帳面價值 (BVPS)",
-      "discountFactor": "折扣因子 (Discount Factor)",
-      "discountFactorHint": "預設 0.8 (80%)",
+      "discountFactor": "BVPS 倍數 (BVPS Multiplier)",
+      "discountFactorHint": "合理價 = BVPS × 倍數；1 = 帳面價值，> 1 為溢價（如 BRK.B 1.2）",
       "notes": "備註",
       "notesPlaceholder": "投資理由、風險提示…",
       "previewTitle": "估值預覽",
@@ -267,7 +269,10 @@
     "score": "F.A.C.T.S 信心分數",
     "notes": "備註",
     "fairValueShort": "合理買入價",
-    "reviewValueShort": "重新估值"
+    "reviewValueShort": "重新估值",
+    "formulaGrowth": "EPS × 本益比倍數",
+    "formulaDividends": "股息 ÷ 目標殖利率",
+    "formulaAsset": "BVPS × 倍數"
   },
   "financials": {
     "unavailable": "財務數據無法取得",

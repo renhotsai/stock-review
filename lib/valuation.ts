@@ -1,5 +1,12 @@
 import type { Stock } from '@/lib/db';
 
+/**
+ * Field naming note (kept for DB compatibility, see issues #13/#14):
+ *   growth_rate     = PE multiple (本益比倍數), not a growth %. Growth fair = EPS × PE.
+ *   discount_factor = BVPS multiplier (BVPS 倍數), not a discount. >1 = premium to book.
+ */
+export const DEFAULT_BVPS_MULTIPLIER = 1;
+
 export interface ValuationResult {
   fairValue: number | null;
   reviewValue: number | null;
@@ -15,7 +22,7 @@ export function calculateValuation(stock: Stock): ValuationResult {
 
   if (stock.type === 'Growth') {
     if (stock.eps_value != null && stock.growth_rate != null) {
-      fairValue = stock.eps_value * stock.growth_rate;
+      fairValue = stock.eps_value * stock.growth_rate; // EPS × PE multiple
       reviewValue = fairValue * 1.2;
     }
   } else if (stock.type === 'Dividends') {
@@ -25,8 +32,8 @@ export function calculateValuation(stock: Stock): ValuationResult {
     }
   } else if (stock.type === 'Asset') {
     if (stock.bvps != null) {
-      const df = stock.discount_factor ?? 0.8;
-      fairValue = stock.bvps * df;
+      const bvpsMultiplier = stock.discount_factor ?? DEFAULT_BVPS_MULTIPLIER;
+      fairValue = stock.bvps * bvpsMultiplier;
       reviewValue = stock.bvps;
     }
   }

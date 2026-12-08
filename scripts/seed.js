@@ -118,7 +118,7 @@ async function main() {
         ${stock.expected_dividend ?? null},
         ${stock.dividend_return_rate ?? 0.04},
         ${stock.bvps ?? null},
-        ${stock.discount_factor ?? 0.8},
+        ${stock.discount_factor ?? 1},
         ${stock.notes ?? ''}
       )
       ON CONFLICT (symbol) DO UPDATE SET

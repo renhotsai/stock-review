@@ -40,11 +40,11 @@ export interface Stock {
   mgmt_risk: string;
   // Valuation inputs
   eps_value: number | null;
-  growth_rate: number | null;
+  growth_rate: number | null;      // PE multiple (本益比倍數)
   expected_dividend: number | null;
   dividend_return_rate: number;
   bvps: number | null;
-  discount_factor: number;
+  discount_factor: number;         // BVPS multiplier (BVPS 倍數), >1 = premium
   notes: string;
 }
 
@@ -70,7 +70,7 @@ export interface StockAIPayload {
   expected_dividend: number | null; // Dividends: annual dividend per share
   dividend_return_rate: number | null; // Dividends: target yield (e.g. 0.04)
   bvps: number | null;             // Asset: book value per share
-  discount_factor: number | null;  // Asset: discount rate (e.g. 0.8)
+  discount_factor: number | null;  // Asset: BVPS multiplier (1 = book value, >1 = premium)
 
   // F.A.C.T.S (same enum values as DB)
   eps: string;
