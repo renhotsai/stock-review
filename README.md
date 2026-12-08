@@ -87,7 +87,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 `/api/cron/check-prices` is called by two schedulers:
 
-- **GitHub Actions** (`.github/workflows/check-prices.yml`, template in `docs/github-actions/check-prices.yml`): every 30 min during US market hours. Needs the repository secret `CRON_SECRET` (same value as in Vercel). A failed call turns the run red.
+- **GitHub Actions** (`.github/workflows/check-prices.yml`): every 30 min during US market hours. Needs the repository secret `CRON_SECRET` (same value as in Vercel). A failed call turns the run red.
 - **Vercel Cron** (`vercel.json`): once a day as a backup (Hobby plan limit).
 
 Alerts are deduped per symbol for 24h, so the two never double-send. To test by hand, run the workflow from the Actions tab with "force" checked.
