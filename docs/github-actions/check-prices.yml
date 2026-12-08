@@ -1,0 +1,64 @@
+# Install: copy this file to .github/workflows/check-prices.yml
+#
+# Calls the price-alert endpoint during US market hours.
+#
+# Vercel Cron on the Hobby plan runs at most once a day, at an unpredictable
+# minute within the hour, with no retries. This workflow adds intraday checks
+# and turns failures into a red run (GitHub emails the repo owner by default).
+# The Vercel Cron in vercel.json stays as a once-a-day backup; the endpoint
+# dedupes alerts per symbol for 24h, so overlapping runs do not double-send.
+#
+# Required repository secrets:
+#   CRON_SECRET  — same value as the CRON_SECRET env var in Vercel (Production)
+# Optional repository variable:
+#   APP_URL      — defaults to https://stock-review-seven.vercel.app
+#
+# Note: GitHub pauses scheduled workflows after 60 days with no repo activity.
+name: Check prices
+
+on:
+  schedule:
+    # Every 30 min, 13:00–21:59 UTC Mon–Fri. That covers 9:30–16:00 ET in both
+    # EST and EDT; the endpoint itself skips runs outside market hours.
+    - cron: '5,35 13-21 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run even when the market is closed'
+        type: boolean
+        default: false
+
+concurrency:
+  group: check-prices
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call /api/cron/check-prices
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL || 'https://stock-review-seven.vercel.app' }}
+          FORCE: ${{ github.event.inputs.force == 'true' && '1' || '0' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Repository secret CRON_SECRET is not set"
+            exit 1
+          fi
+          url="$APP_URL/api/cron/check-prices"
+          if [ "$FORCE" = "1" ]; then url="$url?force=1"; fi
+
+          status=$(curl -sS -o response.json -w '%{http_code}' \
+            --retry 3 --retry-delay 10 --retry-all-errors --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" "$url" || echo 000)
+
+          echo "HTTP $status"
+          cat response.json 2>/dev/null || true
+          echo
+
+          if [ "$status" != "200" ]; then
+            echo "::error::check-prices returned HTTP $status"
+            exit 1
+          fi

@@ -56,10 +56,19 @@ export async function sendPriceAlert(payload: AlertPayload) {
   `;
 
   const resend = getResend();
-  return resend.emails.send({
+  // Resend returns { data, error } instead of throwing. Surface the error, or a
+  // failed send gets logged as "notified" and then deduped for 24h.
+  const { data, error } = await resend.emails.send({
     from: 'Stock Review <onboarding@resend.dev>',
     to,
     subject: `📉 ${symbol} 已達合理買入價 $${currentPrice.toFixed(2)}`,
     html,
   });
+  if (error) throw new Error(`Resend error: ${error.name ?? ''} ${error.message}`);
+  return data;
+}
+
+/** Env vars the price-alert cron needs before it can send email. */
+export function missingAlertConfig(): string[] {
+  return ['RESEND_API_KEY', 'NOTIFICATION_EMAIL'].filter((k) => !process.env[k]);
 }
