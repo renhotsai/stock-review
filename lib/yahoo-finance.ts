@@ -439,11 +439,20 @@ export async function getPriceHistory(
 
 // ── Market Hours ──────────────────────────────────────────────────────────────
 
-export function isMarketOpen(): boolean {
-  const now = new Date();
-  const day = now.getUTCDay();
-  if (day === 0 || day === 6) return false;
-  const totalMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  // US market 9:30–16:00 ET = 13:30–20:00 UTC
-  return totalMinutes >= 13 * 60 + 30 && totalMinutes <= 20 * 60;
+export function isMarketOpen(now: Date = new Date()): boolean {
+  // Evaluate in New York time so the window is right in both EST and EDT.
+  // Exchange holidays are not handled; a holiday run just sees the last close.
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  const weekday = get('weekday');
+  if (weekday === 'Sat' || weekday === 'Sun') return false;
+  const totalMinutes = Number(get('hour')) * 60 + Number(get('minute'));
+  // US market 9:30–16:00 ET
+  return totalMinutes >= 9 * 60 + 30 && totalMinutes <= 16 * 60;
 }

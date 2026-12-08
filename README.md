@@ -80,6 +80,17 @@ Open [http://localhost:3000](http://localhost:3000).
 | `FMP_API_KEY` | Financial Modeling Prep API key |
 | `OPENAI_API_KEY` | OpenAI API key |
 | `RESEND_API_KEY` | Resend email API key |
+| `NOTIFICATION_EMAIL` | Where price alerts are sent (must be the Resend account's email while sending from `onboarding@resend.dev`) |
+| `CRON_SECRET` | Required. Bearer token for `/api/cron/check-prices`; the endpoint refuses to run without it |
+
+### Price-alert scheduling
+
+`/api/cron/check-prices` is called by two schedulers:
+
+- **GitHub Actions** (`.github/workflows/check-prices.yml`): every 30 min during US market hours. Needs the repository secret `CRON_SECRET` (same value as in Vercel). A failed call turns the run red.
+- **Vercel Cron** (`vercel.json`): once a day as a backup (Hobby plan limit).
+
+Alerts are deduped per symbol for 24h, so the two never double-send. To test by hand, run the workflow from the Actions tab with "force" checked.
 
 ## Data Sources
 
