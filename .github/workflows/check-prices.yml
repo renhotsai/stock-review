@@ -20,7 +20,7 @@ on:
   schedule:
     # Every 30 min, 13:00–21:59 UTC Mon–Fri. That covers 9:30–16:00 ET in both
     # EST and EDT; the endpoint itself skips runs outside market hours.
-    - cron: '5,35 13-21 * * 1-5'
+    - cron: '7,37 13-21 * * 1-5'
   workflow_dispatch:
     inputs:
       force:
