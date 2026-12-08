@@ -1,8 +1,4 @@
-import { Resend } from 'resend';
-
-function getResend() {
-  return new Resend(process.env.RESEND_API_KEY ?? 'placeholder');
-}
+import { sendEmail } from '@/lib/mailer';
 
 export type AlertPayload = {
   symbol: string;
@@ -13,11 +9,8 @@ export type AlertPayload = {
   type: string | null;
 };
 
-export async function sendPriceAlert(payload: AlertPayload) {
+export async function sendPriceAlert(to: string, payload: AlertPayload) {
   const { symbol, name, currentPrice, entryPrice, reviewPrice, type } = payload;
-  const to = process.env.NOTIFICATION_EMAIL;
-
-  if (!to) throw new Error('NOTIFICATION_EMAIL is not set');
 
   const discount = (((entryPrice - currentPrice) / entryPrice) * 100).toFixed(1);
   const displayName = name ? `${name} (${symbol})` : symbol;
@@ -55,20 +48,9 @@ export async function sendPriceAlert(payload: AlertPayload) {
     </div>
   `;
 
-  const resend = getResend();
-  // Resend returns { data, error } instead of throwing. Surface the error, or a
-  // failed send gets logged as "notified" and then deduped for 24h.
-  const { data, error } = await resend.emails.send({
-    from: 'Stock Review <onboarding@resend.dev>',
+  await sendEmail({
     to,
     subject: `📉 ${symbol} 已達合理買入價 $${currentPrice.toFixed(2)}`,
     html,
   });
-  if (error) throw new Error(`Resend error: ${error.name ?? ''} ${error.message}`);
-  return data;
-}
-
-/** Env vars the price-alert cron needs before it can send email. */
-export function missingAlertConfig(): string[] {
-  return ['RESEND_API_KEY', 'NOTIFICATION_EMAIL'].filter((k) => !process.env[k]);
 }

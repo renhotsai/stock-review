@@ -2,7 +2,8 @@ import { timingSafeEqual } from 'crypto';
 import { NextResponse } from 'next/server';
 import { sql, Stock } from '@/lib/db';
 import { getStockPrices, isMarketOpen } from '@/lib/yahoo-finance';
-import { missingAlertConfig, sendPriceAlert } from '@/lib/resend';
+import { missingEmailConfig } from '@/lib/mailer';
+import { sendPriceAlert } from '@/lib/resend';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,17 @@ function toNumber(value: unknown): number | null {
   const n = typeof value === 'number' ? value : parseFloat(String(value));
   return Number.isFinite(n) ? n : null;
 }
+
+// notifications.user_id scopes the 24h dedup to (user, symbol). Added lazily so
+// production works without re-running /api/setup; IF NOT EXISTS makes it a no-op.
+let schemaReady = false;
+async function ensureSchema() {
+  if (schemaReady) return;
+  await sql`ALTER TABLE notifications ADD COLUMN IF NOT EXISTS user_id INTEGER`;
+  schemaReady = true;
+}
+
+type StockWithOwner = Stock & { owner_email: string | null };
 
 function isAuthorized(authHeader: string | null, secret: string): boolean {
   const expected = Buffer.from(`Bearer ${secret}`);
@@ -42,7 +54,7 @@ export async function GET(request: Request) {
 
   // Check config up front so a missing env var fails loudly on every run,
   // instead of only when a stock happens to cross its entry price.
-  const missing = missingAlertConfig();
+  const missing = missingEmailConfig();
   if (missing.length > 0) {
     console.error(`Cron check-prices: missing env vars: ${missing.join(', ')}`);
     return NextResponse.json(
@@ -52,13 +64,22 @@ export async function GET(request: Request) {
   }
 
   try {
-    const stocks = (await sql`SELECT * FROM stocks WHERE entry_price IS NOT NULL`) as Stock[];
+    await ensureSchema();
+
+    // Each alert goes to the stock's owner. Legacy rows without an owner fall
+    // back to NOTIFICATION_EMAIL.
+    const stocks = (await sql`
+      SELECT s.*, u.email AS owner_email
+      FROM stocks s
+      LEFT JOIN users u ON u.id = s.user_id
+      WHERE s.entry_price IS NOT NULL
+    `) as StockWithOwner[];
 
     if (stocks.length === 0) {
       return NextResponse.json({ message: 'No stocks to check' });
     }
 
-    const symbols = Array.from(new Set(stocks.map((s) => s.symbol)));
+    const symbols = Array.from(new Set(stocks.map((s) => s.symbol.toUpperCase())));
     const prices = await getStockPrices(symbols);
     const priceBySymbol = new Map(prices.map((p) => [p.symbol, p]));
 
@@ -68,6 +89,8 @@ export async function GET(request: Request) {
     const failed: { symbol: string; error: string }[] = [];
 
     for (const stock of stocks) {
+      // Run logs are public (GitHub Actions), so label by user id, never email.
+      const label = `${stock.symbol}#${stock.user_id ?? '-'}`;
       // DECIMAL columns come back from Neon as strings despite the Stock type,
       // so convert before doing math or calling toFixed.
       const entryPrice = toNumber(stock.entry_price);
@@ -76,7 +99,7 @@ export async function GET(request: Request) {
       const priceResult = priceBySymbol.get(stock.symbol.toUpperCase());
 
       if (!priceResult || priceResult.price === null) {
-        errors.push(stock.symbol);
+        errors.push(label);
         continue;
       }
 
@@ -84,19 +107,30 @@ export async function GET(request: Request) {
 
       // One bad stock must not abort the whole run, so handle each separately.
       try {
+        const to =
+          stock.owner_email ?? (stock.user_id == null ? process.env.NOTIFICATION_EMAIL : null);
+        if (!to) {
+          throw new Error(
+            stock.user_id == null
+              ? 'stock has no owner and NOTIFICATION_EMAIL is not set'
+              : 'owner has no email address',
+          );
+        }
+
         const [existing] = await sql`
           SELECT id FROM notifications
-          WHERE symbol = ${stock.symbol}
+          WHERE UPPER(symbol) = UPPER(${stock.symbol})
+            AND user_id IS NOT DISTINCT FROM ${stock.user_id}
             AND sent_at >= NOW() - INTERVAL '24 hours'
           LIMIT 1
         `;
 
         if (existing) {
-          skipped.push(stock.symbol);
+          skipped.push(label);
           continue;
         }
 
-        await sendPriceAlert({
+        await sendPriceAlert(to, {
           symbol: stock.symbol,
           name: priceResult.name ?? stock.name,
           currentPrice: priceResult.price,
@@ -106,15 +140,19 @@ export async function GET(request: Request) {
         });
 
         await sql`
-          INSERT INTO notifications (symbol, current_price, entry_price)
-          VALUES (${stock.symbol}, ${priceResult.price}, ${entryPrice})
+          INSERT INTO notifications (symbol, current_price, entry_price, user_id)
+          VALUES (${stock.symbol}, ${priceResult.price}, ${entryPrice}, ${stock.user_id})
         `;
 
-        alerts.push(stock.symbol);
+        alerts.push(label);
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(`Cron check-prices: alert for ${stock.symbol} failed:`, err);
-        failed.push({ symbol: stock.symbol, error: message });
+        // Strip addresses: this body ends up in public GitHub Actions logs.
+        const message = (err instanceof Error ? err.message : String(err)).replace(
+          /[^\s<>"']+@[^\s<>"']+/g,
+          '[email]',
+        );
+        console.error(`Cron check-prices: alert for ${label} failed:`, err);
+        failed.push({ symbol: label, error: message });
       }
     }
 

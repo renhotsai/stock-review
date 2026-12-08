@@ -243,6 +243,7 @@ export async function setupDatabase() {
       sent_at       TIMESTAMPTZ   DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE notifications ADD COLUMN IF NOT EXISTS user_id INTEGER`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS financial_cache (
