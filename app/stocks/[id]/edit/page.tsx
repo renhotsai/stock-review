@@ -4,6 +4,13 @@ import StockForm from '@/components/StockForm';
 import { notFound } from 'next/navigation';
 import EditStockHeader from '@/components/EditStockHeader';
 
+// Neon returns DATE columns as Date objects; the form wants YYYY-MM-DD.
+function toDateString(v: unknown): string {
+  if (!v) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).slice(0, 10);
+}
+
 export default async function EditStockPage({ params }: { params: { id: string } }) {
   const id = parseInt(params.id);
   if (isNaN(id)) notFound();
@@ -36,6 +43,9 @@ export default async function EditStockPage({ params }: { params: { id: string }
     bvps: stock.bvps != null ? String(stock.bvps) : '',
     discount_factor: stock.discount_factor != null ? String(stock.discount_factor) : '1',
     notes: stock.notes ?? '',
+    data_source: stock.data_source ?? '',
+    price_as_of: toDateString(stock.price_as_of),
+    fundamentals_as_of: toDateString(stock.fundamentals_as_of),
   };
 
   return (

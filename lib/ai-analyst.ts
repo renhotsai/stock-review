@@ -1,10 +1,27 @@
 import OpenAI from 'openai';
-import type { StockAIPayload, StockType } from '@/types/stock';
-import { getStockPrice } from '@/lib/yahoo-finance';
+import type { AISuggestions, StockAIPayload, StockType } from '@/types/stock';
+import type { FullFinancials } from '@/types/financials';
+import type { ValuationInputs } from '@/lib/fundamentals';
+import {
+  getStockPrice,
+  getCompanyProfile,
+  getKeyMetrics,
+  getAnnualFinancials,
+  getValuationInputs,
+} from '@/lib/yahoo-finance';
+import { getOrFetch } from '@/lib/financial-cache';
+
+/*
+ * Issue #15: the AI is NOT a data source.
+ *   - EPS (TTM), dividend and BVPS come from FMP / Yahoo Finance (`fundamentals`).
+ *   - GPT only classifies the type, scores F.A.C.T.S and suggests multipliers
+ *     (PE, target yield, BVPS multiplier) with a rationale. The user applies
+ *     a suggestion explicitly in the form.
+ */
 
 // ── Sanitizer ─────────────────────────────────────────────────────────────────
 
-function pick<T>(v: unknown, allowed: T[], fallback: T): T {
+function pick<T>(v: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(v as T) ? (v as T) : fallback;
 }
 function safeNum(v: unknown): number | null {
@@ -13,78 +30,112 @@ function safeNum(v: unknown): number | null {
   return isFinite(n) && n > 0 ? n : null;
 }
 
-function sanitizePayload(raw: Record<string, unknown>, ticker: string): StockAIPayload {
-  const type = pick(raw.type, ['Growth', 'Dividends', 'Asset'] as StockType[], 'Dividends');
+type AIQualitative = Omit<
+  StockAIPayload,
+  'ticker' | 'currentPrice' | 'currency' | 'priceAsOf' | 'fundamentals' | 'dataSource'
+>;
+
+function sanitize(raw: Record<string, unknown>, fallbackName: string): AIQualitative {
+  const suggestions: AISuggestions = {
+    growth_rate:          safeNum(raw.suggested_pe),
+    dividend_return_rate: safeNum(raw.suggested_yield),
+    discount_factor:      safeNum(raw.suggested_bvps_multiplier),
+    rationale: typeof raw.multiplier_rationale === 'string' ? raw.multiplier_rationale : '',
+  };
+  // A yield given as a percent (e.g. 4) instead of a decimal is not usable.
+  if (suggestions.dividend_return_rate != null && suggestions.dividend_return_rate >= 1) {
+    suggestions.dividend_return_rate = null;
+  }
   return {
-    ticker: ticker.toUpperCase(),
-    type,
-    name: typeof raw.name === 'string' && raw.name ? raw.name : ticker,
-    currentPrice: safeNum(raw.currentPrice),
-    currency: typeof raw.currency === 'string' ? raw.currency : 'USD',
-    // Valuation inputs
-    eps_value: safeNum(raw.eps_value),
-    growth_rate: safeNum(raw.growth_rate),
-    expected_dividend: safeNum(raw.expected_dividend),
-    dividend_return_rate: safeNum(raw.dividend_return_rate) ?? 0.04,
-    bvps: safeNum(raw.bvps),
-    discount_factor: safeNum(raw.discount_factor) ?? 1,
-    // F.A.C.T.S
-    eps:           pick(raw.eps,           ['YES', 'NO', 'EMPTY'],                             'EMPTY'),
-    fcf:           pick(raw.fcf,           ['YES', 'NO', 'EMPTY'],                             'EMPTY'),
-    roe:           pick(raw.roe,           ['YES', 'NO', 'EMPTY'],                             'EMPTY'),
-    int_cov:       pick(raw.int_cov,       ['ABOVE_10', 'ABOVE_4', 'NO_DEBT', 'NO', 'EMPTY'], 'EMPTY'),
-    moat:          pick(raw.moat,          ['TWO_MOATS', 'ONE_MOAT', 'NO', 'EMPTY'],          'EMPTY'),
+    type: pick(raw.type, ['Growth', 'Dividends', 'Asset'] as StockType[], 'Dividends'),
+    name: typeof raw.name === 'string' && raw.name ? raw.name : fallbackName,
+    suggestions,
+    eps:           pick(raw.eps,           ['YES', 'NO', 'EMPTY'],                                'EMPTY'),
+    fcf:           pick(raw.fcf,           ['YES', 'NO', 'EMPTY'],                                'EMPTY'),
+    roe:           pick(raw.roe,           ['YES', 'NO', 'EMPTY'],                                'EMPTY'),
+    int_cov:       pick(raw.int_cov,       ['ABOVE_10', 'ABOVE_4', 'NO_DEBT', 'NO', 'EMPTY'],     'EMPTY'),
+    moat:          pick(raw.moat,          ['TWO_MOATS', 'ONE_MOAT', 'NO', 'EMPTY'],              'EMPTY'),
     net_margin:    pick(raw.net_margin,    ['ABOVE_20', 'ABOVE_10', 'INCREASING', 'NO', 'EMPTY'], 'EMPTY'),
-    has_dividends: pick(raw.has_dividends, ['YES', 'NO', 'EMPTY'],                             'EMPTY'),
-    policy:        pick(raw.policy,        ['YES', 'NO', 'EMPTY'],                             'EMPTY'),
-    tech_risk:     pick(raw.tech_risk,     ['LOW', 'MEDIUM', 'HIGH', 'EMPTY'],                 'EMPTY'),
-    mgmt_risk:     pick(raw.mgmt_risk,     ['LOW', 'MEDIUM', 'HIGH', 'EMPTY'],                 'EMPTY'),
-    // Metadata
+    has_dividends: pick(raw.has_dividends, ['YES', 'NO', 'EMPTY'],                                'EMPTY'),
+    policy:        pick(raw.policy,        ['YES', 'NO', 'EMPTY'],                                'EMPTY'),
+    tech_risk:     pick(raw.tech_risk,     ['LOW', 'MEDIUM', 'HIGH', 'EMPTY'],                    'EMPTY'),
+    mgmt_risk:     pick(raw.mgmt_risk,     ['LOW', 'MEDIUM', 'HIGH', 'EMPTY'],                    'EMPTY'),
     notes:      typeof raw.notes === 'string' ? raw.notes : '',
-    dataSource: typeof raw.dataSource === 'string' ? raw.dataSource : '',
-    priceAsOf:  typeof raw.priceAsOf === 'string' ? raw.priceAsOf : new Date().toISOString().split('T')[0],
     confidence: pick(raw.confidence, ['High', 'Medium', 'Low'] as const, 'Low'),
   };
 }
 
 // ── Prompt builder ─────────────────────────────────────────────────────────────
 
-function buildPrompt(ticker: string, currentPrice: number | null): string {
-  const today = new Date().toISOString().split('T')[0];
-  const priceNote = currentPrice != null
-    ? `Current market price (fetched live from Yahoo Finance as of today): $${currentPrice.toFixed(2)}`
-    : 'Current market price: unavailable (use null for currentPrice)';
+function fmt(v: number | null | undefined, d = 2): string {
+  return v == null ? 'n/a' : v.toFixed(d);
+}
+function pct(v: number | null | undefined): string {
+  return v == null ? 'n/a' : `${(v * 100).toFixed(1)}%`;
+}
+function big(v: number | null | undefined): string {
+  if (v == null) return 'n/a';
+  const a = Math.abs(v);
+  if (a >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
+  return `$${v.toLocaleString()}`;
+}
 
-  return `You are a professional stock research analyst. Analyze the stock ${ticker}.
+function buildPrompt(
+  ticker: string,
+  price: number | null,
+  f: ValuationInputs,
+  fin: FullFinancials | null,
+): string {
+  const p = fin?.profile;
+  const m = fin?.metrics;
+  const annuals = fin?.annuals ?? [];
 
-${priceNote}
-Today's date: ${today}
+  const profile = p
+    ? `Company: ${p.name} | Sector: ${p.sector} | Industry: ${p.industry} | Market cap: ${big(p.marketCap)}
+Description: ${p.description?.slice(0, 400) ?? ''}`
+    : 'Company profile: not available';
 
-First, classify it into ONE of these types:
-- "Growth": high-growth company, valued on earnings (EPS × PE multiple). Typically no or low dividend.
-- "Dividends": mature company, valued on dividend yield. Pays regular, meaningful dividends.
-- "Asset": valued on book value (e.g. banks, REITs, holding companies). Book value is the primary measure.
+  const metrics = m
+    ? `TTM metrics: ROE ${pct(m.roe)} | Net margin ${pct(m.netMargin)} | Op margin ${pct(m.operatingMargin)} | D/E ${fmt(m.debtToEquity)} | Payout ${pct(m.payoutRatio)} | P/E ${fmt(m.peRatio, 1)} | P/B ${fmt(m.pbRatio, 1)}`
+    : 'TTM metrics: not available';
 
-Then fill in the valuation fields based on the type you chose:
-- If Growth:    provide eps_value (TTM EPS) and growth_rate (reasonable PE multiple, e.g. 15–25). Set expected_dividend, dividend_return_rate, bvps, discount_factor to null.
-- If Dividends: provide expected_dividend (annual dividend/share) and dividend_return_rate (target yield, e.g. 0.04). Set growth_rate, bvps, discount_factor to null.
-- If Asset:     provide bvps (book value per share) and discount_factor (a BVPS multiplier: 1 = buy at book value, >1 = premium to book for high-quality compounders such as BRK.B at 1.2, <1 = require a discount to book). Set eps_value, growth_rate, expected_dividend, dividend_return_rate to null.
+  const history = annuals.length
+    ? `Annual history (newest first):\n${annuals
+        .map((a) => `  ${a.year}: Revenue ${big(a.revenue)} | Net income ${big(a.netIncome)} | EPS ${fmt(a.eps)} | FCF ${big(a.freeCashFlow)}`)
+        .join('\n')}`
+    : 'Annual history: not available';
 
-Return ONLY a valid JSON object with exactly these fields:
+  return `You are a professional equity analyst. Analyze ${ticker} for a value investor's tracking sheet.
 
+REPORTED DATA (from Financial Modeling Prep / Yahoo Finance — treat as fact, do not restate or change it):
+Price: ${price != null ? `$${price.toFixed(2)}` : 'n/a'}
+EPS (TTM): ${fmt(f.eps)} | Book value per share: ${fmt(f.bvps)} | Annual dividend per share: ${fmt(f.dividend)}
+Statement period: ${f.period ?? 'n/a'} (period end ${f.asOf ?? 'n/a'})
+${profile}
+${metrics}
+${history}
+
+Your job is qualitative only. You must NOT output EPS, dividend, book value or price figures.
+
+1. Classify into ONE type:
+   - "Growth": valued on earnings (EPS × PE multiple); no or low dividend.
+   - "Dividends": mature company valued on dividend yield; pays regular, meaningful dividends.
+   - "Asset": valued on book value (banks, insurers, holding companies like BRK.B).
+2. Score F.A.C.T.S using the data above (EMPTY only if the data truly can't tell).
+3. Suggest the multiplier for the chosen type only (others null):
+   - Growth: suggested_pe, a conservative PE multiple (typically 10–30).
+   - Dividends: suggested_yield, a target dividend yield as a decimal (e.g. 0.04).
+   - Asset: suggested_bvps_multiplier (1 = buy at book value, >1 premium e.g. BRK.B 1.2, <1 discount).
+
+Return ONLY this JSON:
 {
   "name": "Full company name",
   "type": "Growth" | "Dividends" | "Asset",
-  "currentPrice": <use the live price provided above, or null if unavailable>,
-  "currency": "USD",
-
-  "eps_value": <number or null>,
-  "growth_rate": <number or null>,
-  "expected_dividend": <number or null>,
-  "dividend_return_rate": <number or null>,
-  "bvps": <number or null>,
-  "discount_factor": <number or null>,
-
+  "suggested_pe": number | null,
+  "suggested_yield": number | null,
+  "suggested_bvps_multiplier": number | null,
+  "multiplier_rationale": "one or two sentences on why that multiple",
   "eps":          "YES" | "NO" | "EMPTY",
   "fcf":          "YES" | "NO" | "EMPTY",
   "roe":          "YES" | "NO" | "EMPTY",
@@ -95,26 +146,19 @@ Return ONLY a valid JSON object with exactly these fields:
   "policy":       "YES" | "NO" | "EMPTY",
   "tech_risk":    "LOW" | "MEDIUM" | "HIGH" | "EMPTY",
   "mgmt_risk":    "LOW" | "MEDIUM" | "HIGH" | "EMPTY",
-
-  "notes": "brief explanation of type classification and valuation rationale",
-  "dataSource": "e.g. FY2024 10-K / Q3 2024 10-Q",
-  "priceAsOf": "${today}",
+  "notes": "brief explanation of the type and the F.A.C.T.S judgement",
   "confidence": "High" | "Medium" | "Low"
 }
 
 Rules:
-- type: "Dividends" if paying regular dividends; "Growth" if high revenue growth + no/low dividend; "Asset" if valued on book value
 - eps: YES if EPS has grown consistently over 3+ years
 - fcf: YES if free cash flow is consistently positive
-- roe: YES if ROE > 15% (evaluate true economic ROE, not distorted by buybacks)
+- roe: YES if ROE > 15% (for negative equity from buybacks, judge economic ROE)
 - int_cov: NO_DEBT if D/E < 0.5; ABOVE_10 if coverage > 10x; ABOVE_4 if 4–10x; NO if < 4x
 - moat: TWO_MOATS if brand + another advantage; ONE_MOAT if one clear advantage; NO otherwise
 - net_margin: ABOVE_20 if >20%; ABOVE_10 if >10%; INCREASING if growing YoY; NO otherwise
 - policy: YES if shareholder-friendly (buybacks, dividends, low dilution)
-- tech_risk / mgmt_risk: LOW / MEDIUM / HIGH
-- confidence: High if fundamental data is recent (within ~6 months); Medium if 6–18 months; Low if older or uncertain
-- priceAsOf MUST be "${today}" since the price was fetched live today
-- Only return JSON, no markdown, no extra text`;
+- confidence: how sure you are of the qualitative judgement given the data provided`;
 }
 
 // ── Main function ──────────────────────────────────────────────────────────────
@@ -125,15 +169,31 @@ export async function analyzeStock(ticker: string): Promise<StockAIPayload> {
     throw new Error('OPENAI_API_KEY is not configured');
   }
 
-  // Fetch live price from Yahoo Finance before calling OpenAI
   const t = ticker.toUpperCase();
-  const priceResult = await getStockPrice(t);
-  const livePrice = priceResult.price;
   const today = new Date().toISOString().split('T')[0];
 
-  const openai = new OpenAI({ apiKey });
-  const prompt = buildPrompt(t, livePrice);
+  // Real data first: price (Yahoo), valuation inputs (FMP + Yahoo dividends),
+  // and the cached full financials used as context for the qualitative call.
+  const [priceResult, fundamentals, fin] = await Promise.all([
+    getStockPrice(t),
+    getOrFetch<ValuationInputs>(
+      t, 'valuation_inputs', () => getValuationInputs(t), 1,
+      (d) => d.eps != null || d.bvps != null || d.dividend != null,
+    ).catch(() => getValuationInputs(t)),
+    getOrFetch<FullFinancials>(
+      t, 'full_financials',
+      async () => {
+        const [profile, metrics, annuals] = await Promise.all([
+          getCompanyProfile(t), getKeyMetrics(t), getAnnualFinancials(t),
+        ]);
+        return { profile, metrics, annuals, fetchedAt: new Date().toISOString() };
+      },
+      1,
+      (d) => d.metrics !== null || d.profile !== null,
+    ).catch(() => null),
+  ]);
 
+  const openai = new OpenAI({ apiKey });
   const completion = await openai.chat.completions.create({
     model: 'gpt-4o',
     messages: [
@@ -141,18 +201,27 @@ export async function analyzeStock(ticker: string): Promise<StockAIPayload> {
         role: 'system',
         content: 'You are a financial analyst. Always respond with valid JSON only, no markdown or extra text.',
       },
-      { role: 'user', content: prompt },
+      { role: 'user', content: buildPrompt(t, priceResult.price, fundamentals, fin) },
     ],
     response_format: { type: 'json_object' },
     temperature: 0.1,
   });
 
   const raw = JSON.parse(completion.choices[0].message.content ?? '{}') as Record<string, unknown>;
-  const result = sanitizePayload(raw, ticker);
+  const ai = sanitize(raw, fin?.profile?.name ?? priceResult.name ?? t);
 
-  // Override with live price — never trust AI's price data
-  result.currentPrice = livePrice;
-  result.priceAsOf = today;
+  const sources = new Set<string>();
+  if (fundamentals.epsSource) sources.add(fundamentals.epsSource);
+  if (fundamentals.bvpsSource) sources.add(fundamentals.bvpsSource);
+  if (fundamentals.dividendSource) sources.add(fundamentals.dividendSource);
 
-  return result;
+  return {
+    ...ai,
+    ticker: t,
+    currentPrice: priceResult.price,
+    currency: fin?.profile?.currency || 'USD',
+    priceAsOf: today,
+    fundamentals,
+    dataSource: Array.from(sources).join(' + ') + (fundamentals.period ? ` · ${fundamentals.period}` : ''),
+  };
 }

@@ -34,6 +34,10 @@ const stockSchema = z.object({
   bvps: z.string(),
   discount_factor: z.string(),
   notes: z.string(),
+  // Provenance of the valuation inputs (hidden; issue #15)
+  data_source: z.string(),
+  price_as_of: z.string(),
+  fundamentals_as_of: z.string(),
 });
 
 type FormData = z.infer<typeof stockSchema>;
@@ -71,6 +75,20 @@ function stockToFormPreview(data: FormData): Partial<Stock> {
 
 import type { StockAIPayload } from '@/types/stock';
 
+/** The reported-data field that drives the fair price for each type. */
+const PRIMARY_INPUT = {
+  Growth: 'eps_value',
+  Dividends: 'expected_dividend',
+  Asset: 'bvps',
+} as const;
+
+type Baseline = { eps_value: string; expected_dividend: string; bvps: string } | null;
+
+function sameNumber(a: string, b: string): boolean {
+  if (a === '' || b === '') return a === b;
+  return Math.abs(parseFloat(a) - parseFloat(b)) < 1e-9;
+}
+
 // ── Component ─────────────────────────────────────────────────
 export default function StockForm({ initialData, mode }: Props) {
   const router = useRouter();
@@ -81,6 +99,17 @@ export default function StockForm({ initialData, mode }: Props) {
   const [processing, setProcessing] = useState(false);
   const [fetchError, setFetchError] = useState('');
   const [aiPayload, setAiPayload] = useState<StockAIPayload | null>(null);
+  // Values as they came from FMP (create) or from the DB (edit). If the user
+  // changes the primary input, its data date no longer applies.
+  const [baseline, setBaseline] = useState<Baseline>(
+    mode === 'edit' && initialData?.fundamentals_as_of
+      ? {
+          eps_value: initialData.eps_value ?? '',
+          expected_dividend: initialData.expected_dividend ?? '',
+          bvps: initialData.bvps ?? '',
+        }
+      : null,
+  );
 
   // ── FACTS fields (computed inside component to use t()) ──────
   const FACTS_FIELDS: {
@@ -182,6 +211,7 @@ export default function StockForm({ initialData, mode }: Props) {
     handleSubmit,
     watch,
     getValues,
+    setValue,
     reset,
     control,
     formState: { errors },
@@ -209,6 +239,9 @@ export default function StockForm({ initialData, mode }: Props) {
       bvps: initialData?.bvps ?? '',
       discount_factor: initialData?.discount_factor ?? '1',
       notes: initialData?.notes ?? '',
+      data_source: initialData?.data_source ?? '',
+      price_as_of: initialData?.price_as_of ?? '',
+      fundamentals_as_of: initialData?.fundamentals_as_of ?? '',
     },
   });
 
@@ -247,6 +280,8 @@ export default function StockForm({ initialData, mode }: Props) {
 
       const ai: StockAIPayload = await res.json();
       setAiPayload(ai);
+      const f = ai.fundamentals;
+      const str = (v: number | null | undefined) => (v != null ? String(v) : '');
 
       const newValues: Partial<FormData> = {
         name: ai.name ?? symbol,
@@ -263,13 +298,20 @@ export default function StockForm({ initialData, mode }: Props) {
         tech_risk: ai.tech_risk,
         mgmt_risk: ai.mgmt_risk,
         notes: ai.notes ?? '',
+        // Reported data only (FMP / Yahoo). Missing stays empty = "no data".
+        eps_value: str(f?.eps),
+        expected_dividend: str(f?.dividend),
+        bvps: str(f?.bvps),
+        // Multipliers are NOT auto-filled from the AI; the user applies a suggestion.
+        data_source: ai.dataSource ?? '',
+        price_as_of: ai.priceAsOf ?? '',
+        fundamentals_as_of: f?.asOf ?? '',
       };
-      if (ai.eps_value          != null) newValues.eps_value          = String(ai.eps_value);
-      if (ai.growth_rate        != null) newValues.growth_rate        = String(ai.growth_rate);
-      if (ai.expected_dividend  != null) newValues.expected_dividend  = String(ai.expected_dividend);
-      if (ai.dividend_return_rate != null) newValues.dividend_return_rate = String(ai.dividend_return_rate);
-      if (ai.bvps               != null) newValues.bvps               = String(ai.bvps);
-      if (ai.discount_factor    != null) newValues.discount_factor    = String(ai.discount_factor);
+      setBaseline({
+        eps_value: newValues.eps_value ?? '',
+        expected_dividend: newValues.expected_dividend ?? '',
+        bvps: newValues.bvps ?? '',
+      });
 
       const cleanDefaults: FormData = {
         symbol: getValues('symbol'),
@@ -281,7 +323,7 @@ export default function StockForm({ initialData, mode }: Props) {
         policy: 'EMPTY', tech_risk: 'EMPTY', mgmt_risk: 'EMPTY',
         eps_value: '', growth_rate: '', expected_dividend: '',
         dividend_return_rate: '0.04', bvps: '', discount_factor: '1',
-        notes: '',
+        notes: '', data_source: '', price_as_of: '', fundamentals_as_of: '',
       };
       reset({ ...cleanDefaults, ...newValues });
       setProcessing(false);
@@ -295,6 +337,12 @@ export default function StockForm({ initialData, mode }: Props) {
   async function onSubmit(data: FormData) {
     setError('');
     setLoading(true);
+
+    // Keep the data date only while the primary input is still the reported value.
+    const key = PRIMARY_INPUT[data.type];
+    const untouched = baseline != null && sameNumber(data[key], baseline[key]);
+    const fundamentalsAsOf = untouched ? data.fundamentals_as_of || null : null;
+    const dataSource = untouched ? data.data_source || null : 'Manual';
 
     const payload = {
       symbol: data.symbol.toUpperCase().trim(),
@@ -321,9 +369,10 @@ export default function StockForm({ initialData, mode }: Props) {
       entry_price: preview?.fairValue ?? null,
       review_price: preview?.reviewValue ?? null,
       score: preview?.score ?? 0,
-      data_source: aiPayload?.dataSource ?? null,
-      price_as_of: aiPayload?.priceAsOf ?? null,
+      data_source: dataSource,
+      price_as_of: data.price_as_of || null,
       ai_confidence: aiPayload?.confidence ?? null,
+      fundamentals_as_of: fundamentalsAsOf,
     };
 
     try {
@@ -349,6 +398,62 @@ export default function StockForm({ initialData, mode }: Props) {
     } finally {
       setLoading(false);
     }
+  }
+
+  // ── Provenance hints (issue #15) ───────────────────────────────
+  const fundamentals = aiPayload?.fundamentals ?? null;
+
+  function sourceHint(key: 'eps_value' | 'expected_dividend' | 'bvps') {
+    const current = watchedData[key];
+    if (baseline && sameNumber(current, baseline[key]) && current !== '') {
+      const src =
+        key === 'eps_value' ? fundamentals?.epsSource :
+        key === 'bvps' ? fundamentals?.bvpsSource :
+        fundamentals?.dividendSource;
+      const date = watchedData.fundamentals_as_of;
+      return (
+        <p className="text-xs text-gray-500 mt-1">
+          {t('stockForm.step3.sourceReported', {
+            source: src ?? (watchedData.data_source || 'FMP'),
+            date: date || '—',
+          })}
+        </p>
+      );
+    }
+    if (aiPayload && baseline && baseline[key] === '' && current === '') {
+      return <p className="text-xs text-amber-600 mt-1">{t('stockForm.step3.sourceNoData')}</p>;
+    }
+    if (current !== '' && (aiPayload || baseline)) {
+      return <p className="text-xs text-gray-400 mt-1">{t('stockForm.step3.sourceManual')}</p>;
+    }
+    return null;
+  }
+
+  function suggestionHint(key: 'growth_rate' | 'dividend_return_rate' | 'discount_factor') {
+    const value = aiPayload?.suggestions?.[key];
+    if (value == null) return null;
+    const applied = sameNumber(watchedData[key], String(value));
+    return (
+      <div className="mt-1 text-xs text-purple-700 bg-purple-50 rounded px-2 py-1">
+        <div className="flex items-center justify-between gap-2">
+          <span>{t('stockForm.step3.aiSuggestion', { value: String(value) })}</span>
+          {applied ? (
+            <span className="text-green-700">{t('stockForm.step3.aiApplied')}</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setValue(key, String(value), { shouldDirty: true })}
+              className="underline font-medium hover:text-purple-900"
+            >
+              {t('stockForm.step3.aiApply')}
+            </button>
+          )}
+        </div>
+        {aiPayload?.suggestions?.rationale && (
+          <p className="text-purple-600 mt-0.5">{aiPayload.suggestions.rationale}</p>
+        )}
+      </div>
+    );
   }
 
   const inputClass = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none';
@@ -557,11 +662,13 @@ export default function StockForm({ initialData, mode }: Props) {
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('stockForm.step3.eps')}</label>
                     <input {...register('eps_value')} type="number" step="0.01" placeholder="e.g. 6.50" className={inputClass} />
+                    {sourceHint('eps_value')}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('stockForm.step3.growthRate')}</label>
                     <input {...register('growth_rate')} type="number" step="0.1" placeholder="e.g. 15" className={inputClass} />
                     <p className="text-xs text-gray-400 mt-1">{t('stockForm.step3.growthRateHint')}</p>
+                    {suggestionHint('growth_rate')}
                     {watchedData.growth_rate !== '' && parseFloat(watchedData.growth_rate) < 1 && (
                       <p className="text-xs text-amber-600 mt-1">{t('stockForm.step3.growthRateWarning')}</p>
                     )}
@@ -574,11 +681,13 @@ export default function StockForm({ initialData, mode }: Props) {
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('stockForm.step3.annualDividend')}</label>
                     <input {...register('expected_dividend')} type="number" step="0.01" placeholder="e.g. 2.80" className={inputClass} />
+                    {sourceHint('expected_dividend')}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('stockForm.step3.returnRate')}</label>
                     <input {...register('dividend_return_rate')} type="number" step="0.001" placeholder="e.g. 0.04" className={inputClass} />
                     <p className="text-xs text-gray-400 mt-1">{t('stockForm.step3.returnRateHint')}</p>
+                    {suggestionHint('dividend_return_rate')}
                   </div>
                 </>
               )}
@@ -588,11 +697,13 @@ export default function StockForm({ initialData, mode }: Props) {
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('stockForm.step3.bvps')}</label>
                     <input {...register('bvps')} type="number" step="0.01" placeholder="e.g. 120.00" className={inputClass} />
+                    {sourceHint('bvps')}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('stockForm.step3.discountFactor')}</label>
                     <input {...register('discount_factor')} type="number" step="0.01" placeholder="e.g. 1.2" className={inputClass} />
                     <p className="text-xs text-gray-400 mt-1">{t('stockForm.step3.discountFactorHint')}</p>
+                    {suggestionHint('discount_factor')}
                   </div>
                 </>
               )}
