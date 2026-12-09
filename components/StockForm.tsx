@@ -539,7 +539,7 @@ export default function StockForm({ initialData, mode }: Props) {
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-semibold text-gray-800">{t('stockForm.step2.title')}</h2>
               <div className="flex items-center gap-2">
-                {aiPayload && (
+                {aiPayload && !aiPayload.aiError && (
                   <span className={`text-xs px-2 py-1 rounded ${
                     aiPayload.confidence === 'High'   ? 'text-green-700 bg-green-50' :
                     aiPayload.confidence === 'Medium' ? 'text-yellow-700 bg-yellow-50' :
@@ -554,6 +554,12 @@ export default function StockForm({ initialData, mode }: Props) {
                 )}
               </div>
             </div>
+            {/* AI step failed: reported data is still filled in */}
+            {aiPayload?.aiError && mode === 'create' && (
+              <div className="mb-4 p-3 rounded-lg text-sm bg-amber-50 border border-amber-200 text-amber-800">
+                {t('stockForm.step2.aiUnavailable', { reason: aiPayload.aiError })}
+              </div>
+            )}
             {/* AI price info banner */}
             {aiPayload && mode === 'create' && (
               <div className={`mb-4 p-3 rounded-lg text-sm ${

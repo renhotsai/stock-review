@@ -98,6 +98,8 @@ export interface StockAIPayload {
   mgmt_risk: string;
 
   // AI metadata
+  /** Set when the AI step failed (e.g. no OpenAI credits); F.A.C.T.S are then empty. */
+  aiError: string | null;
   notes: string;
   dataSource: string;
   confidence: 'High' | 'Medium' | 'Low';
