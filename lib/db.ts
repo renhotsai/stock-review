@@ -66,6 +66,8 @@ export interface Stock {
   data_source: string | null;
   price_as_of: string | null;
   ai_confidence: string | null;
+  /** Period-end date of the financial statement EPS/BVPS/dividend were taken from (issue #15). */
+  fundamentals_as_of: string | null;
 }
 
 export type Notification = {
@@ -170,6 +172,7 @@ export async function setupDatabase() {
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS data_source          VARCHAR(200) DEFAULT ''`;
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS price_as_of          DATE`;
   await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS ai_confidence        VARCHAR(10) DEFAULT 'Low'`;
+  await sql`ALTER TABLE stocks ADD COLUMN IF NOT EXISTS fundamentals_as_of   DATE`;
 
   // Auth.js required tables
   await sql`

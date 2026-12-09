@@ -11,6 +11,9 @@ interface ValuationCardProps {
   currentPrice: number | null;
 }
 
+/** Statements older than this are probably superseded by a newer filing. */
+const STALE_FUNDAMENTALS_DAYS = 180;
+
 const priceColorMap = {
   undervalued: 'text-green-700',
   fair:        'text-yellow-700',
@@ -52,6 +55,25 @@ export default function ValuationCard({ stock, currentPrice }: ValuationCardProp
     { label: t('valuationCard.reviewValue'), value: reviewValue != null ? `$${reviewValue.toFixed(2)}` : '—' },
     { label: t('valuationCard.score'), value: <ScoreBadge score={score} size="sm" /> },
   ];
+
+  // Data date of the EPS / dividend / BVPS behind the fair price (issue #15)
+  const asOf = stock.fundamentals_as_of ? String(stock.fundamentals_as_of).slice(0, 10) : null;
+  const asOfDays = asOf ? Math.floor((Date.now() - new Date(asOf).getTime()) / 86400000) : null;
+  const inputLabel =
+    stock.type === 'Growth' ? t('valuationCard.dataDateEps') :
+    stock.type === 'Dividends' ? t('valuationCard.dataDateDividend') :
+    t('valuationCard.dataDateBvps');
+  rows.push({
+    label: inputLabel,
+    value: asOf ? (
+      <span className={asOfDays != null && asOfDays > STALE_FUNDAMENTALS_DAYS ? 'text-amber-600' : ''}>
+        {asOf}
+        {stock.data_source ? <span className="text-xs text-gray-400 font-normal ml-1">({stock.data_source})</span> : null}
+      </span>
+    ) : (
+      <span className="text-gray-400 font-normal">{t('valuationCard.dataDateUnknown')}</span>
+    ),
+  });
 
   const typeLabel =
     stock.type === 'Growth' ? t('valuationCard.formulaGrowth') :
@@ -104,6 +126,10 @@ export default function ValuationCard({ stock, currentPrice }: ValuationCardProp
           </div>
         ))}
       </div>
+
+      {asOfDays != null && asOfDays > STALE_FUNDAMENTALS_DAYS && (
+        <p className="mt-3 text-xs text-amber-600">{t('valuationCard.dataDateStale', { days: asOfDays })}</p>
+      )}
 
       {stock.notes && (
         <div className="mt-4 pt-4 border-t border-gray-100">

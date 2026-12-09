@@ -113,7 +113,7 @@ Alerts are deduped per symbol for 24h, so the two never double-send. To test by 
 ```
 app/
   api/
-    ai-evaluate/    # AI stock analysis endpoint
+    stocks/analyze/ # Lookup: FMP fundamentals + AI F.A.C.T.S / multiplier suggestions
     auth/           # NextAuth handlers
     cron/           # Scheduled price refresh
     financials/     # Fundamentals from FMP

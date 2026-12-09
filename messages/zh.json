@@ -150,11 +150,11 @@
   "stockForm": {
     "step1": {
       "title": "輸入股票代號",
-      "subtitle": "AI 將自動查詢所有財務數據",
+      "subtitle": "從 FMP 取得實際財報數據，AI 協助評估 F.A.C.T.S",
       "analyzeButton": "AI 分析 →",
       "queryFailed": "查詢失敗，請稍後再試",
       "loadFailed": "載入失敗，請稍後再試",
-      "processing": "AI 正在查詢財務數據及分析中…",
+      "processing": "正在取得財報數據並進行 AI 評估…",
       "processingNote": "這可能需要 15–30 秒"
     },
     "step2": {
@@ -163,8 +163,8 @@
       "mediumConfidence": "～ 中信心",
       "lowConfidence": "⚠ 低信心",
       "priceUnavailable": "股價未能取得",
-      "aiPrice": "📈 AI 查詢股價：{currency} {price} （{date}）",
-      "lowConfidenceWarning": "⚠ 數據可能超過 12 個月，建議人工核實",
+      "aiPrice": "📈 即時股價：{currency} {price} （{date}）",
+      "lowConfidenceWarning": "⚠ AI 對質性判斷信心低，建議人工核實 F.A.C.T.S",
       "stalePrice": "⚠ 股價已有 {days} 天未更新，建議重新分析",
       "stockType": "股票類型",
       "typeEffect": "影響估值方式",
@@ -196,7 +196,13 @@
       "cancel": "取消",
       "saving": "儲存中…",
       "addStock": "新增股票",
-      "updateStock": "更新股票"
+      "updateStock": "更新股票",
+      "sourceReported": "來源：{source}，財報截至 {date}",
+      "sourceNoData": "⚠ FMP 無此資料，請自行查財報後輸入",
+      "sourceManual": "手動輸入（非 FMP 數值）",
+      "aiSuggestion": "AI 建議：{value}",
+      "aiApply": "套用",
+      "aiApplied": "✓ 已套用"
     },
     "stepIndicator": {
       "facts": "① F.A.C.T.S",
@@ -272,7 +278,12 @@
     "reviewValueShort": "重新估值",
     "formulaGrowth": "EPS × 本益比倍數",
     "formulaDividends": "股息 ÷ 目標殖利率",
-    "formulaAsset": "BVPS × 倍數"
+    "formulaAsset": "BVPS × 倍數",
+    "dataDateEps": "EPS 資料日期",
+    "dataDateDividend": "股利資料日期",
+    "dataDateBvps": "BVPS 資料日期",
+    "dataDateUnknown": "未記錄",
+    "dataDateStale": "⚠ 財報數據已是 {days} 天前，可能已有新一季財報，建議重新查詢"
   },
   "financials": {
     "unavailable": "財務數據無法取得",

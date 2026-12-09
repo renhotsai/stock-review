@@ -16,6 +16,12 @@ import type {
   DividendRecord,
   PricePoint,
 } from '@/types/financials';
+import {
+  buildValuationInputs,
+  type FmpPerShareTTM,
+  type FmpStatementDate,
+  type ValuationInputs,
+} from '@/lib/fundamentals';
 
 // ── FMP configuration ─────────────────────────────────────────────────────────
 
@@ -45,14 +51,22 @@ interface FmpProfile {
   exchange: string;
   exchangeShortName: string;
   currency: string;
-  mktCap: number | null;
+  mktCap?: number | null;        // legacy v3 name
+  marketCap?: number | null;     // stable name
   image: string;       // "https://financialmodelingprep.com/image-stock/KO.png"
   beta: number | null;
-  volAvg: number | null;
+  volAvg?: number | null;        // legacy v3 name
+  averageVolume?: number | null; // stable name
   range: string;       // "54.15-70.16" (52-week low-high)
 }
 
+// Field names: the /stable endpoints renamed many v3 fields and moved the
+// per-share figures (EPS, BVPS, dividend) from key-metrics-ttm to ratios-ttm.
+// Both names are read so either response shape works.
 interface FmpKeyMetricsTTM {
+  evToEBITDATTM?: number | null;
+  returnOnEquityTTM?: number | null;
+  // legacy v3 names
   peRatioTTM: number | null;
   pbRatioTTM: number | null;
   priceToSalesRatioTTM: number | null;
@@ -68,7 +82,14 @@ interface FmpKeyMetricsTTM {
   freeCashFlowPerShareTTM: number | null;
 }
 
-interface FmpRatiosTTM {
+interface FmpRatiosTTM extends FmpPerShareTTM {
+  priceToEarningsRatioTTM?: number | null;
+  priceToBookRatioTTM?: number | null;
+  priceToSalesRatioTTM?: number | null;
+  debtToEquityRatioTTM?: number | null;
+  currentRatioTTM?: number | null;
+  dividendYieldTTM?: number | null;
+  dividendPayoutRatioTTM?: number | null;
   grossProfitMarginTTM: number | null;
   operatingProfitMarginTTM: number | null;
   netProfitMarginTTM: number | null;
@@ -78,7 +99,8 @@ interface FmpRatiosTTM {
 
 interface FmpIncomeStatement {
   date: string;
-  calendarYear: string;
+  calendarYear?: string;  // legacy v3 name
+  fiscalYear?: string;    // stable name
   revenue: number | null;
   grossProfit: number | null;
   operatingIncome: number | null;
@@ -91,7 +113,8 @@ interface FmpIncomeStatement {
 
 interface FmpCashFlowStatement {
   date: string;
-  calendarYear: string;
+  calendarYear?: string;
+  fiscalYear?: string;
   freeCashFlow: number | null;      // FMP pre-computes: operatingCF - capex
   operatingCashFlow: number | null;
   capitalExpenditure: number | null;
@@ -240,7 +263,7 @@ export async function getCompanyProfile(
       country: p.country || '',
       exchange: p.exchangeShortName || p.exchange || '',
       currency: p.currency || 'USD',
-      marketCap: n(p.mktCap),
+      marketCap: n(p.marketCap ?? p.mktCap),
       logo: p.image || '',
     };
   } catch (error) {
@@ -279,27 +302,27 @@ export async function getKeyMetrics(ticker: string): Promise<KeyMetrics | null> 
 
     return {
       ticker: t,
-      peRatio:          n(km?.peRatioTTM),
-      pbRatio:          n(km?.pbRatioTTM),
-      psRatio:          n(km?.priceToSalesRatioTTM),
-      evToEbitda:       n(km?.enterpriseValueOverEBITDATTM),
-      debtToEquity:     n(km?.debtToEquityTTM),
-      currentRatio:     n(km?.currentRatioTTM),
-      // Prefer ratios-ttm (standard ROE); fall back to key-metrics-ttm
-      roe:              n(ratios?.returnOnEquityTTM ?? km?.roeTTM),
+      peRatio:          n(ratios?.priceToEarningsRatioTTM ?? km?.peRatioTTM),
+      pbRatio:          n(ratios?.priceToBookRatioTTM ?? km?.pbRatioTTM),
+      psRatio:          n(ratios?.priceToSalesRatioTTM ?? km?.priceToSalesRatioTTM),
+      evToEbitda:       n(km?.evToEBITDATTM ?? km?.enterpriseValueOverEBITDATTM),
+      debtToEquity:     n(ratios?.debtToEquityRatioTTM ?? km?.debtToEquityTTM),
+      currentRatio:     n(ratios?.currentRatioTTM ?? km?.currentRatioTTM),
+      roe:              n(km?.returnOnEquityTTM ?? ratios?.returnOnEquityTTM ?? km?.roeTTM),
       roa:              n(ratios?.returnOnAssetsTTM),
       grossMargin:      n(ratios?.grossProfitMarginTTM),
       operatingMargin:  n(ratios?.operatingProfitMarginTTM),
       netMargin:        n(ratios?.netProfitMarginTTM),
-      eps:              n(km?.netIncomePerShareTTM),
-      bookValue:        n(km?.bookValuePerShareTTM),
-      dividendYield:    n(km?.dividendYieldTTM),     // decimal e.g. 0.031
-      dividendRate:     n(km?.dividendPerShareTTM),   // $ per share e.g. 1.94
-      payoutRatio:      n(km?.payoutRatioTTM),
+      // Per-share figures live in ratios-ttm on /stable
+      eps:              n(ratios?.netIncomePerShareTTM ?? km?.netIncomePerShareTTM),
+      bookValue:        n(ratios?.bookValuePerShareTTM ?? km?.bookValuePerShareTTM),
+      dividendYield:    n(ratios?.dividendYieldTTM ?? km?.dividendYieldTTM),       // decimal e.g. 0.031
+      dividendRate:     n(ratios?.dividendPerShareTTM ?? km?.dividendPerShareTTM), // $ per share e.g. 1.94
+      payoutRatio:      n(ratios?.dividendPayoutRatioTTM ?? km?.payoutRatioTTM),
       beta:             n(profile?.beta),
       fiftyTwoWeekHigh,
       fiftyTwoWeekLow,
-      averageVolume:    n(profile?.volAvg),
+      averageVolume:    n(profile?.averageVolume ?? profile?.volAvg),
       revenueGrowth:    null,  // TTM growth not available without extra API call
       freeCashflow:     null,  // TTM total FCF not in TTM endpoints; see AnnualFinancials
     };
@@ -329,12 +352,12 @@ export async function getAnnualFinancials(
     // Build year → freeCashFlow map from cash flow statements
     const fcfByYear = new Map<number, number | null>();
     for (const cf of cashFlows) {
-      const year = parseInt(cf.calendarYear, 10);
+      const year = parseInt(cf.fiscalYear ?? cf.calendarYear ?? '', 10);
       if (year) fcfByYear.set(year, n(cf.freeCashFlow));
     }
 
     return incomeStmts.map((stmt) => {
-      const year = parseInt(stmt.calendarYear, 10);
+      const year = parseInt(stmt.fiscalYear ?? stmt.calendarYear ?? '', 10);
       const revenue = n(stmt.revenue);
       const grossProfit = n(stmt.grossProfit);
       const opIncome = n(stmt.operatingIncome);
@@ -364,6 +387,28 @@ export async function getAnnualFinancials(
     console.error(`[fmp] getAnnualFinancials(${ticker}) failed:`, error);
     return [];
   }
+}
+
+// ── Valuation inputs: EPS / BVPS / dividend from real data (issue #15) ──────
+
+/**
+ * EPS (TTM), BVPS and annual dividend for the fair-price formulas, plus the
+ * period-end date of the statement they come from. Never uses an LLM.
+ * Missing values stay null so the UI can show "no data".
+ */
+export async function getValuationInputs(ticker: string): Promise<ValuationInputs> {
+  const t = ticker.toUpperCase();
+  const [ratios, quarterBs, dividends] = await Promise.all([
+    fmpFetch<FmpRatiosTTM>(`/stable/ratios-ttm?symbol=${t}&`),
+    fmpFetch<FmpStatementDate>(`/stable/balance-sheet-statement?symbol=${t}&period=quarter&limit=1&`),
+    getDividendHistory(t),
+  ]);
+  // Quarterly statements may not be on the FMP plan; fall back to annual.
+  const latest =
+    quarterBs?.date
+      ? quarterBs
+      : await fmpFetch<FmpStatementDate>(`/stable/balance-sheet-statement?symbol=${t}&period=annual&limit=1&`);
+  return buildValuationInputs(ratios, latest, dividends);
 }
 
 // ── Dividend History (Yahoo Finance v8) ───────────────────────────────────────

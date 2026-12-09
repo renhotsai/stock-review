@@ -53,24 +53,37 @@ export interface StockWithPrice extends Stock {
   price_error?: boolean;
 }
 
-// ── AI Payload (returned by /api/stocks/analyze) ───────────────────────────
+// ── Lookup payload (returned by /api/stocks/analyze) ─────────────────────────
+
+import type { ValuationInputs } from '@/lib/fundamentals';
+
+/**
+ * Issue #15: the numbers that set the fair price (EPS, dividend, BVPS) come
+ * from `fundamentals` (FMP / Yahoo Finance). The AI only classifies the stock,
+ * scores F.A.C.T.S and *suggests* multipliers, which the user must apply.
+ */
+export interface AISuggestions {
+  growth_rate: number | null;          // Growth: suggested PE multiple
+  dividend_return_rate: number | null; // Dividends: suggested target yield (e.g. 0.04)
+  discount_factor: number | null;      // Asset: suggested BVPS multiplier
+  rationale: string;
+}
 
 export interface StockAIPayload {
   ticker: string;
   type: StockType;
   name: string;
 
-  // Current price (fetched by AI via web search)
+  // Live price (Yahoo Finance)
   currentPrice: number | null;
   currency: string;
+  priceAsOf: string;    // YYYY-MM-DD
 
-  // Valuation inputs (map to existing DB columns)
-  eps_value: number | null;        // Growth: TTM EPS
-  growth_rate: number | null;      // Growth: PE multiple
-  expected_dividend: number | null; // Dividends: annual dividend per share
-  dividend_return_rate: number | null; // Dividends: target yield (e.g. 0.04)
-  bvps: number | null;             // Asset: book value per share
-  discount_factor: number | null;  // Asset: BVPS multiplier (1 = book value, >1 = premium)
+  // Valuation inputs from real reported data — never from the AI
+  fundamentals: ValuationInputs;
+
+  // AI multiplier suggestions (user must confirm before they are used)
+  suggestions: AISuggestions;
 
   // F.A.C.T.S (same enum values as DB)
   eps: string;
@@ -87,6 +100,5 @@ export interface StockAIPayload {
   // AI metadata
   notes: string;
   dataSource: string;
-  priceAsOf: string;    // YYYY-MM-DD
   confidence: 'High' | 'Medium' | 'Low';
 }

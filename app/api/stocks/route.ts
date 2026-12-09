@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       symbol, name, type, score, entry_price, review_price, added_date,
       eps, fcf, roe, int_cov, moat, net_margin, has_dividends, policy, tech_risk, mgmt_risk,
       eps_value, growth_rate, expected_dividend, dividend_return_rate, bvps, discount_factor, notes,
-      data_source, price_as_of, ai_confidence,
+      data_source, price_as_of, ai_confidence, fundamentals_as_of,
     } = body;
 
     if (!symbol) {
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
         symbol, name, type, score, entry_price, review_price, added_date,
         eps, fcf, roe, int_cov, moat, net_margin, has_dividends, policy, tech_risk, mgmt_risk,
         eps_value, growth_rate, expected_dividend, dividend_return_rate, bvps, discount_factor, notes,
-        data_source, price_as_of, ai_confidence
+        data_source, price_as_of, ai_confidence, fundamentals_as_of
       )
       VALUES (
         ${userId},
@@ -90,7 +90,8 @@ export async function POST(request: Request) {
         ${notes ?? ''},
         ${data_source ?? null},
         ${price_as_of ?? null},
-        ${ai_confidence ?? 'Low'}
+        ${ai_confidence ?? 'Low'},
+        ${fundamentals_as_of ?? null}
       )
       ON CONFLICT (symbol, user_id) DO UPDATE SET
         name                 = EXCLUDED.name,
@@ -119,6 +120,7 @@ export async function POST(request: Request) {
         data_source          = EXCLUDED.data_source,
         price_as_of          = EXCLUDED.price_as_of,
         ai_confidence        = EXCLUDED.ai_confidence,
+        fundamentals_as_of   = EXCLUDED.fundamentals_as_of,
         updated_at           = NOW()
       RETURNING *
     `;

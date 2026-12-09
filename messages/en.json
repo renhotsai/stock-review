@@ -150,11 +150,11 @@
   "stockForm": {
     "step1": {
       "title": "Enter Stock Symbol",
-      "subtitle": "AI will automatically query all financial data",
+      "subtitle": "Pulls reported financials from FMP; AI helps score F.A.C.T.S",
       "analyzeButton": "AI Analysis →",
       "queryFailed": "Query failed, please try again",
       "loadFailed": "Load failed, please try again",
-      "processing": "AI is querying financial data and analyzing...",
+      "processing": "Fetching reported financials and running the AI review…",
       "processingNote": "This may take 15–30 seconds"
     },
     "step2": {
@@ -163,8 +163,8 @@
       "mediumConfidence": "~ Medium Confidence",
       "lowConfidence": "⚠ Low Confidence",
       "priceUnavailable": "Price unavailable",
-      "aiPrice": "📈 AI queried price: {currency} {price} ({date})",
-      "lowConfidenceWarning": "⚠ Data may be >12 months old, verify manually",
+      "aiPrice": "📈 Live price: {currency} {price} ({date})",
+      "lowConfidenceWarning": "⚠ AI is unsure of its qualitative judgement; please review F.A.C.T.S",
       "stalePrice": "⚠ Price not updated for {days} days, consider re-analyzing",
       "stockType": "Stock Type",
       "typeEffect": "Affects valuation method",
@@ -196,7 +196,13 @@
       "cancel": "Cancel",
       "saving": "Saving...",
       "addStock": "Add Stock",
-      "updateStock": "Update Stock"
+      "updateStock": "Update Stock",
+      "sourceReported": "Source: {source}, statement as of {date}",
+      "sourceNoData": "⚠ No FMP data; please enter it from the filings",
+      "sourceManual": "Entered manually (not the FMP value)",
+      "aiSuggestion": "AI suggests: {value}",
+      "aiApply": "Apply",
+      "aiApplied": "✓ Applied"
     },
     "stepIndicator": {
       "facts": "① F.A.C.T.S",
@@ -272,7 +278,12 @@
     "reviewValueShort": "Review Price",
     "formulaGrowth": "EPS × PE Multiple",
     "formulaDividends": "Dividend ÷ Target Yield",
-    "formulaAsset": "BVPS × Multiplier"
+    "formulaAsset": "BVPS × Multiplier",
+    "dataDateEps": "EPS data date",
+    "dataDateDividend": "Dividend data date",
+    "dataDateBvps": "BVPS data date",
+    "dataDateUnknown": "Not recorded",
+    "dataDateStale": "⚠ Financial data is {days} days old; a newer filing may exist. Consider re-fetching."
   },
   "financials": {
     "unavailable": "Financial data unavailable",
