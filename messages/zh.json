@@ -172,7 +172,8 @@
       "dividendStock": "Dividends 股息股",
       "assetStock": "Asset 資產股",
       "requery": "← 重新查詢",
-      "next": "下一步 →"
+      "next": "下一步 →",
+      "aiUnavailable": "⚠ AI 評估暫時無法使用（{reason}）。FMP 財報數據已帶入，F.A.C.T.S 與股票類型請自行判斷。"
     },
     "step3": {
       "title": "估值輸入",

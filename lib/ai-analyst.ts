@@ -32,7 +32,7 @@ function safeNum(v: unknown): number | null {
 
 type AIQualitative = Omit<
   StockAIPayload,
-  'ticker' | 'currentPrice' | 'currency' | 'priceAsOf' | 'fundamentals' | 'dataSource'
+  'ticker' | 'currentPrice' | 'currency' | 'priceAsOf' | 'fundamentals' | 'dataSource' | 'aiError'
 >;
 
 function sanitize(raw: Record<string, unknown>, fallbackName: string): AIQualitative {
@@ -163,12 +163,17 @@ Rules:
 
 // ── Main function ──────────────────────────────────────────────────────────────
 
+/** Short, user-facing reason the AI step failed (e.g. OpenAI 429 no credits). */
+function describeAIError(err: unknown): string {
+  const status = (err as { status?: number })?.status;
+  if (status === 429) return 'OpenAI quota exhausted (429)';
+  if (status === 401) return 'OpenAI API key rejected (401)';
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.slice(0, 160);
+}
+
 export async function analyzeStock(ticker: string): Promise<StockAIPayload> {
   const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    throw new Error('OPENAI_API_KEY is not configured');
-  }
-
   const t = ticker.toUpperCase();
   const today = new Date().toISOString().split('T')[0];
 
@@ -193,22 +198,25 @@ export async function analyzeStock(ticker: string): Promise<StockAIPayload> {
     ).catch(() => null),
   ]);
 
-  const openai = new OpenAI({ apiKey });
-  const completion = await openai.chat.completions.create({
-    model: 'gpt-4o',
-    messages: [
-      {
-        role: 'system',
-        content: 'You are a financial analyst. Always respond with valid JSON only, no markdown or extra text.',
-      },
-      { role: 'user', content: buildPrompt(t, priceResult.price, fundamentals, fin) },
-    ],
-    response_format: { type: 'json_object' },
-    temperature: 0.1,
-  });
-
-  const raw = JSON.parse(completion.choices[0].message.content ?? '{}') as Record<string, unknown>;
+  // The AI step is optional: reported data is still returned if it fails.
+  let raw: Record<string, unknown> = {};
+  let aiError: string | null = null;
+  if (!apiKey) {
+    aiError = 'OPENAI_API_KEY is not configured';
+  } else {
+    try {
+      raw = await runAI(apiKey, buildPrompt(t, priceResult.price, fundamentals, fin));
+    } catch (err) {
+      console.error('[analyze] OpenAI call failed:', err);
+      aiError = describeAIError(err);
+    }
+  }
   const ai = sanitize(raw, fin?.profile?.name ?? priceResult.name ?? t);
+  if (aiError) {
+    // Without the AI, guess the type from reported data; the user can change it.
+    ai.type = fundamentals.dividend != null && fundamentals.dividend > 0 ? 'Dividends' : 'Growth';
+    ai.confidence = 'Low';
+  }
 
   const sources = new Set<string>();
   if (fundamentals.epsSource) sources.add(fundamentals.epsSource);
@@ -222,6 +230,25 @@ export async function analyzeStock(ticker: string): Promise<StockAIPayload> {
     currency: fin?.profile?.currency || 'USD',
     priceAsOf: today,
     fundamentals,
+    aiError,
     dataSource: Array.from(sources).join(' + ') + (fundamentals.period ? ` · ${fundamentals.period}` : ''),
   };
+}
+
+async function runAI(apiKey: string, prompt: string): Promise<Record<string, unknown>> {
+  const openai = new OpenAI({ apiKey });
+  const completion = await openai.chat.completions.create({
+    model: 'gpt-4o',
+    messages: [
+      {
+        role: 'system',
+        content: 'You are a financial analyst. Always respond with valid JSON only, no markdown or extra text.',
+      },
+      { role: 'user', content: prompt },
+    ],
+    response_format: { type: 'json_object' },
+    temperature: 0.1,
+  });
+
+  return JSON.parse(completion.choices[0].message.content ?? '{}') as Record<string, unknown>;
 }

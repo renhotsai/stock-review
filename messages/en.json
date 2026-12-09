@@ -172,7 +172,8 @@
       "dividendStock": "Dividend Stock",
       "assetStock": "Asset Stock",
       "requery": "← Re-query",
-      "next": "Next →"
+      "next": "Next →",
+      "aiUnavailable": "⚠ AI review unavailable ({reason}). FMP financials are filled in; please set the type and F.A.C.T.S yourself."
     },
     "step3": {
       "title": "Valuation Inputs",
