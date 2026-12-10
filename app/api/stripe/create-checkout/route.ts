@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { stripe } from '@/lib/stripe';
 import { sql } from '@/lib/db';
+import { hasLiveSubscription, isBillingStripeStatus } from '@/lib/subscription-status';
 
 function getAppUrl(request: Request): string {
   if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
     }
 
     // Get or create Stripe customer
-    const [user] = await sql`SELECT email, stripe_customer_id FROM users WHERE id = ${userId}`;
+    const [user] = await sql`SELECT email, stripe_customer_id, subscription_status FROM users WHERE id = ${userId}`;
     let customerId = user?.stripe_customer_id as string | null;
 
     if (!customerId) {
@@ -44,6 +45,16 @@ export async function POST(request: Request) {
     const appUrl = getAppUrl(request);
 
     if (type === 'subscription') {
+      // Never open a second subscription: send already-subscribed users to the Billing Portal (#31).
+      let alreadySubscribed = hasLiveSubscription(user?.subscription_status as string | null);
+      if (!alreadySubscribed) {
+        const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 10 });
+        alreadySubscribed = subs.data.some(s => isBillingStripeStatus(s.status));
+      }
+      if (alreadySubscribed) {
+        const portal = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: `${appUrl}/pricing` });
+        return NextResponse.json({ error: 'Already subscribed', url: portal.url }, { status: 409 });
+      }
       const checkoutSession = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: 'subscription',

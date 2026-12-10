@@ -2,8 +2,14 @@ import { NextResponse } from 'next/server';
 import { stripe } from '@/lib/stripe';
 import { sql } from '@/lib/db';
 import type Stripe from 'stripe';
+import { mapSubscriptionStatus } from '@/lib/subscription-status';
 
 export const runtime = 'nodejs';
+
+// An UPDATE that matches no user means Stripe charged someone we can't find: make it loud (#30).
+function warnIfNoUser(rows: unknown[], eventType: string, customerId: string) {
+  if (rows.length === 0) console.error(`Webhook ${eventType}: no user with stripe_customer_id=${customerId}`);
+}
 
 export async function POST(request: Request) {
   const rawBody = await request.text();
@@ -28,11 +34,7 @@ export async function POST(request: Request) {
         const subscription = event.data.object as Stripe.Subscription;
         const customerId = subscription.customer as string;
 
-        // If cancel_at_period_end is set, the user has cancelled but still has access until period end
-        const isCanceling = subscription.cancel_at_period_end === true;
-        const status = isCanceling
-          ? 'canceling'
-          : (subscription.status === 'active' ? 'active' : subscription.status);
+        const status = mapSubscriptionStatus(subscription);
 
         // current_period_end field (present in webhook payload regardless of API version)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -40,13 +42,15 @@ export async function POST(request: Request) {
         const periodEndTs: number | undefined = rawSub.current_period_end ?? rawSub.billing_cycle_anchor;
         const periodEnd = periodEndTs ? new Date(periodEndTs * 1000).toISOString() : null;
 
-        await sql`
+        const rows = await sql`
           UPDATE users
           SET subscription_status = ${status},
               stripe_subscription_id = ${subscription.id},
               subscription_period_end = ${periodEnd}
           WHERE stripe_customer_id = ${customerId}
+          RETURNING id
         `;
+        warnIfNoUser(rows, event.type, customerId);
         break;
       }
 
@@ -54,13 +58,15 @@ export async function POST(request: Request) {
         const subscription = event.data.object as Stripe.Subscription;
         const customerId = subscription.customer as string;
 
-        await sql`
+        const rows = await sql`
           UPDATE users
           SET subscription_status = 'free',
               stripe_subscription_id = NULL,
               subscription_period_end = NULL
           WHERE stripe_customer_id = ${customerId}
+          RETURNING id
         `;
+        warnIfNoUser(rows, event.type, customerId);
         break;
       }
 
@@ -68,16 +74,34 @@ export async function POST(request: Request) {
         const invoice = event.data.object as Stripe.Invoice;
         const customerId = invoice.customer as string;
 
-        await sql`
+        const rows = await sql`
           UPDATE users SET subscription_status = 'past_due'
           WHERE stripe_customer_id = ${customerId}
+          RETURNING id
         `;
+        warnIfNoUser(rows, event.type, customerId);
         break;
       }
 
       case 'checkout.session.completed': {
-        // Subscriptions are handled by customer.subscription.created event
-        // Donations don't need DB updates
+        // Donations need no DB update. For subscriptions, sync now so we don't depend on
+        // customer.subscription.* event ordering/delivery (#30).
+        const session = event.data.object as Stripe.Checkout.Session;
+        if (session.mode === 'subscription' && session.subscription && session.customer) {
+          const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
+          const sub = await stripe.subscriptions.retrieve(subId);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const endTs = (sub as any).current_period_end ?? (sub as any).billing_cycle_anchor;
+          const rows = await sql`
+            UPDATE users
+            SET subscription_status = ${mapSubscriptionStatus(sub)},
+                stripe_subscription_id = ${sub.id},
+                subscription_period_end = ${endTs ? new Date(endTs * 1000).toISOString() : null}
+            WHERE stripe_customer_id = ${session.customer as string}
+            RETURNING id
+          `;
+          warnIfNoUser(rows, event.type, session.customer as string);
+        }
         break;
       }
 
