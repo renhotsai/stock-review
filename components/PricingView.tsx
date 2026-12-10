@@ -51,7 +51,8 @@ function PricingContent({ subscriptionStatus, hasCustomer, isLoggedIn, periodEnd
         body: JSON.stringify({ type }),
       });
       const data = await res.json() as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
+      // 409 already carries a Billing Portal url
+      if ((!res.ok && res.status !== 409) || !data.url) {
         setError(data.error ?? 'Something went wrong. Please try again.');
         return;
       }
