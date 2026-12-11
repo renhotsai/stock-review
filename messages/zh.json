@@ -88,6 +88,7 @@
     "deleteConfirm": "確定要刪除 {symbol} 嗎？"
   },
   "stockRow": {
+    "locked": "此股票超出目前方案上限，已鎖定（資料保留）。",
     "loading": "載入中…",
     "details": "詳情",
     "edit": "編輯",

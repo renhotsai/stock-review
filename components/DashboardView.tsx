@@ -8,7 +8,7 @@ import type { Stock } from '@/lib/db';
 import { useTranslation } from '@/contexts/LanguageContext';
 
 interface DashboardViewProps {
-  stocks: Stock[];
+  stocks: (Stock & { locked?: boolean })[];
   error?: string;
   highScoreCount: number;
   totalCount: number;

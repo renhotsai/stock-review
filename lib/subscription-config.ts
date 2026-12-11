@@ -7,3 +7,9 @@ export function getStockLimit(subscriptionStatus: string | null | undefined): nu
     ? PRO_STOCK_LIMIT
     : FREE_STOCK_LIMIT;
 }
+
+/** After a downgrade, only the oldest `limit` stocks (by id) stay active; the rest are locked, never deleted (#35). */
+export function getLockedStockIds(ids: number[], subscriptionStatus: string | null | undefined): Set<number> {
+  const sorted = [...ids].sort((a, b) => a - b);
+  return new Set(sorted.slice(getStockLimit(subscriptionStatus)));
+}

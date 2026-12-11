@@ -3,7 +3,7 @@ import type { Stock } from '@/lib/db';
 import { calculateValuation } from '@/lib/valuation';
 import { auth } from '@/auth';
 import DashboardView from '@/components/DashboardView';
-import { getStockLimit } from '@/lib/subscription-config';
+import { getStockLimit, getLockedStockIds } from '@/lib/subscription-config';
 
 export const revalidate = 0;
 
@@ -43,9 +43,10 @@ export default async function DashboardPage() {
   const stockLimit = getStockLimit(subscriptionStatus);
 
   // Pre-calculate scores from DB fields (no live price needed for counts)
+  const lockedIds = getLockedStockIds(stocks.map((s) => s.id), subscriptionStatus);
   const stocksWithValuation = stocks.map((s) => {
     const { score } = calculateValuation(s);
-    return { ...s, score };
+    return { ...s, score, locked: lockedIds.has(s.id) };
   });
 
   const highScoreCount = stocksWithValuation.filter((s) => s.score >= 7.5).length;

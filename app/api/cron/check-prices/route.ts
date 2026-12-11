@@ -4,6 +4,7 @@ import { sql, Stock } from '@/lib/db';
 import { getStockPrices, isMarketOpen } from '@/lib/yahoo-finance';
 import { missingEmailConfig } from '@/lib/mailer';
 import { sendPriceAlert } from '@/lib/resend';
+import { getLockedStockIds } from '@/lib/subscription-config';
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ async function ensureSchema() {
   schemaReady = true;
 }
 
-type StockWithOwner = Stock & { owner_email: string | null };
+type StockWithOwner = Stock & { owner_email: string | null; owner_status: string | null };
 
 function isAuthorized(authHeader: string | null, secret: string): boolean {
   const expected = Buffer.from(`Bearer ${secret}`);
@@ -68,12 +69,25 @@ export async function GET(request: Request) {
 
     // Each alert goes to the stock's owner. Legacy rows without an owner fall
     // back to NOTIFICATION_EMAIL.
-    const stocks = (await sql`
-      SELECT s.*, u.email AS owner_email
+    // Fetch all stocks (not only those with entry_price): lock ranking counts every stock.
+    const allStocks = (await sql`
+      SELECT s.*, u.email AS owner_email, u.subscription_status AS owner_status
       FROM stocks s
       LEFT JOIN users u ON u.id = s.user_id
-      WHERE s.entry_price IS NOT NULL
     `) as StockWithOwner[];
+
+    // Stocks beyond the owner's plan limit are locked after a downgrade: no alerts (#35).
+    const locked = new Set<number>();
+    const byUser = new Map<number, StockWithOwner[]>();
+    for (const s of allStocks) {
+      if (s.user_id == null) continue;
+      byUser.set(s.user_id, [...(byUser.get(s.user_id) ?? []), s]);
+    }
+    byUser.forEach(list => {
+      getLockedStockIds(list.map(s => s.id), list[0].owner_status).forEach(id => locked.add(id));
+    });
+
+    const stocks = allStocks.filter(s => s.entry_price != null && !locked.has(s.id));
 
     if (stocks.length === 0) {
       return NextResponse.json({ message: 'No stocks to check' });

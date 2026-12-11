@@ -8,7 +8,7 @@ import type { Stock } from '@/lib/db';
 import { useTranslation } from '@/contexts/LanguageContext';
 
 interface StockTableProps {
-  stocks: Stock[];
+  stocks: (Stock & { locked?: boolean })[];
 }
 
 export default function StockTable({ stocks }: StockTableProps) {
