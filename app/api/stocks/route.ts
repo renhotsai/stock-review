@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { auth } from '@/auth';
 import { getStockLimit } from '@/lib/subscription-config';
+import { getLockedIdsForUser } from '@/lib/stock-access';
 
 export async function GET() {
   try {
@@ -45,6 +46,9 @@ export async function POST(request: Request) {
     const [existing] = await sql`
       SELECT id FROM stocks WHERE symbol = ${symbol.toUpperCase()} AND user_id = ${userId}
     `;
+    if (existing && (await getLockedIdsForUser(userId)).has(Number(existing.id))) {
+      return NextResponse.json({ error: 'stock_locked' }, { status: 403 });
+    }
     if (!existing) {
       const [countRow] = await sql`SELECT COUNT(*) AS count FROM stocks WHERE user_id = ${userId}`;
       const [userRow] = await sql`SELECT subscription_status FROM users WHERE id = ${userId}`;

@@ -88,6 +88,7 @@
     "deleteConfirm": "Delete {symbol}?"
   },
   "stockRow": {
+    "locked": "Over your plan limit, locked (data kept).",
     "loading": "Loading...",
     "details": "Details",
     "edit": "Edit",

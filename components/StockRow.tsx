@@ -24,7 +24,7 @@ const priceColorMap: Record<PriceStatus, string> = {
 };
 
 interface StockRowProps {
-  stock: Stock;
+  stock: Stock & { locked?: boolean };
   onDelete: (id: number, symbol: string) => void;
   isDeleting: boolean;
 }
@@ -36,6 +36,22 @@ export default function StockRow({ stock, onDelete, isDeleting }: StockRowProps)
 
   const { fairValue, reviewValue, score } = calculateValuation(stock);
   const status = getPriceStatus(currentPrice, fairValue, reviewValue);
+
+  if (stock.locked) {
+    return (
+      <tr className="border-b border-gray-100 last:border-0 bg-gray-50 text-gray-400">
+        <td className="px-4 py-3 font-bold">{stock.symbol}</td>
+        <td colSpan={7} className="px-4 py-3 text-xs">
+          🔒 {t('stockRow.locked')} <Link href="/pricing" className="text-blue-600 hover:underline">{t('pricing.upgradeNow')}</Link>
+        </td>
+        <td className="px-4 py-3 text-center">
+          <button onClick={() => onDelete(stock.id, stock.symbol)} disabled={isDeleting} className="text-xs text-red-500 hover:underline disabled:opacity-50">
+            {isDeleting ? t('stockRow.deleting') : t('stockRow.delete')}
+          </button>
+        </td>
+      </tr>
+    );
+  }
 
   const displayFairValue = fairValue ?? stock.entry_price;
   const displayReviewValue = reviewValue ?? stock.review_price;

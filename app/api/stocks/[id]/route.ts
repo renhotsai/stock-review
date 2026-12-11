@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { auth } from '@/auth';
+import { getLockedIdsForUser } from '@/lib/stock-access';
 
 export async function GET(
   _request: Request,
@@ -44,6 +45,10 @@ export async function PUT(
       eps_value, growth_rate, expected_dividend, dividend_return_rate, bvps, discount_factor, notes,
       data_source, price_as_of, ai_confidence, fundamentals_as_of,
     } = body;
+
+    if ((await getLockedIdsForUser(userId)).has(id)) {
+      return NextResponse.json({ error: 'stock_locked' }, { status: 403 });
+    }
 
     const [stock] = await sql`
       UPDATE stocks SET
