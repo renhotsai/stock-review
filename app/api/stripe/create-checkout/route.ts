@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
-import { stripe } from '@/lib/stripe';
+import { stripe, isStaleCustomer } from '@/lib/stripe';
 import { sql } from '@/lib/db';
 import { hasLiveSubscription, isBillingStripeStatus } from '@/lib/subscription-status';
 
@@ -33,13 +33,20 @@ export async function POST(request: Request) {
     const [user] = await sql`SELECT email, stripe_customer_id, subscription_status FROM users WHERE id = ${userId}`;
     let customerId = user?.stripe_customer_id as string | null;
 
+    // A customer id from the other Stripe mode (test vs live) breaks checkout: recreate it.
+    if (customerId && (await isStaleCustomer(customerId))) {
+      customerId = null;
+    }
+
+    // New or reset customer: any stored subscription belonged to the old id, so clear it.
     if (!customerId) {
       const customer = await stripe.customers.create({
         email: user.email as string,
         metadata: { userId: String(userId) },
       });
       customerId = customer.id;
-      await sql`UPDATE users SET stripe_customer_id = ${customerId} WHERE id = ${userId}`;
+      await sql`UPDATE users SET stripe_customer_id = ${customerId}, stripe_subscription_id = NULL, subscription_status = 'free' WHERE id = ${userId}`;
+      user.subscription_status = 'free';
     }
 
     const appUrl = getAppUrl(request);

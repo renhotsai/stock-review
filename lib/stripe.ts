@@ -24,3 +24,14 @@ export const stripe: Stripe = new Proxy({} as Stripe, {
     return val;
   },
 });
+
+/** True when Stripe says the customer id doesn't exist in this mode (test/live key switch) or was deleted (#32). */
+export async function isStaleCustomer(customerId: string): Promise<boolean> {
+  try {
+    const c = await stripe.customers.retrieve(customerId);
+    return (c as { deleted?: boolean }).deleted === true;
+  } catch (err) {
+    if ((err as { code?: string }).code === 'resource_missing') return true;
+    throw err;
+  }
+}

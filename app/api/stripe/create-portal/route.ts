@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
-import { stripe } from '@/lib/stripe';
+import { stripe, isStaleCustomer } from '@/lib/stripe';
 import { sql } from '@/lib/db';
 
 function getAppUrl(request: Request): string {
@@ -21,6 +21,11 @@ export async function POST(request: Request) {
     const [user] = await sql`SELECT stripe_customer_id FROM users WHERE id = ${userId}`;
 
     if (!user?.stripe_customer_id) {
+      return NextResponse.json({ error: 'No Stripe customer found' }, { status: 404 });
+    }
+
+    if (await isStaleCustomer(user.stripe_customer_id as string)) {
+      await sql`UPDATE users SET stripe_customer_id = NULL WHERE id = ${userId}`;
       return NextResponse.json({ error: 'No Stripe customer found' }, { status: 404 });
     }
 
