@@ -34,26 +34,27 @@ export async function POST(request: Request) {
     let customerId = user?.stripe_customer_id as string | null;
 
     // A customer id from the other Stripe mode (test vs live) breaks checkout: recreate it.
+    // Only the customer id is swapped; subscription fields are left alone in case the key is merely misconfigured.
+    let replaced = false;
     if (customerId && (await isStaleCustomer(customerId))) {
       customerId = null;
+      replaced = true;
     }
 
-    // New or reset customer: any stored subscription belonged to the old id, so clear it.
     if (!customerId) {
       const customer = await stripe.customers.create({
         email: user.email as string,
         metadata: { userId: String(userId) },
       });
       customerId = customer.id;
-      await sql`UPDATE users SET stripe_customer_id = ${customerId}, stripe_subscription_id = NULL, subscription_status = 'free' WHERE id = ${userId}`;
-      user.subscription_status = 'free';
+      await sql`UPDATE users SET stripe_customer_id = ${customerId} WHERE id = ${userId}`;
     }
 
     const appUrl = getAppUrl(request);
 
     if (type === 'subscription') {
       // Never open a second subscription: send already-subscribed users to the Billing Portal (#31).
-      let alreadySubscribed = hasLiveSubscription(user?.subscription_status as string | null);
+      let alreadySubscribed = !replaced && hasLiveSubscription(user?.subscription_status as string | null);
       if (!alreadySubscribed) {
         const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 10 });
         alreadySubscribed = subs.data.some(s => isBillingStripeStatus(s.status));
