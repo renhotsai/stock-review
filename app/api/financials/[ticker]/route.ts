@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getOrFetch } from '@/lib/financial-cache';
 import { getCompanyProfile, getKeyMetrics, getAnnualFinancials } from '@/lib/yahoo-finance';
 import type { FullFinancials } from '@/types/financials';
+import { logger } from '@/lib/logger';
 
 export const maxDuration = 30;
 
@@ -35,7 +36,7 @@ export async function GET(
 
     return NextResponse.json(data);
   } catch (error) {
-    console.error('GET /api/financials/[ticker] error:', error);
+    logger.error('route_error', { route: 'GET /api/financials/[ticker]' }, error);
     return NextResponse.json({ error: String(error) }, { status: 500 });
   }
 }

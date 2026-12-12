@@ -22,6 +22,7 @@ import {
   type FmpStatementDate,
   type ValuationInputs,
 } from '@/lib/fundamentals';
+import { logger } from './logger';
 
 // ── FMP configuration ─────────────────────────────────────────────────────────
 
@@ -132,19 +133,19 @@ async function fmpFetch<T>(endpoint: string): Promise<T | null> {
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      console.error(`[fmp] ${endpoint} → HTTP ${res.status}`, body.slice(0, 200));
+      logger.error('fmp_http_error', { endpoint, status: res.status, body: body.slice(0, 200) });
       return null;
     }
     const json = await res.json();
     // FMP errors arrive as { "Error Message": "..." }
     if (json && typeof json === 'object' && ('Error Message' in json || 'message' in json)) {
-      console.error(`[fmp] ${endpoint} returned error:`, json);
+      logger.error('fmp_api_error', { endpoint, response: json });
       return null;
     }
     if (Array.isArray(json)) return (json[0] as T) ?? null;
     return json as T;
   } catch (e) {
-    console.error(`[fmp] ${endpoint} failed:`, e);
+    logger.error('fmp_failed', { endpoint }, e);
     return null;
   }
 }
@@ -158,14 +159,14 @@ async function fmpFetchList<T>(endpoint: string): Promise<T[]> {
       cache: 'no-store',
     });
     if (!res.ok) {
-      console.error(`[fmp] ${endpoint} → HTTP ${res.status}`);
+      logger.error('fmp_http_error', { endpoint, status: res.status });
       return [];
     }
     const json = await res.json();
     if (!Array.isArray(json)) return [];
     return json as T[];
   } catch (e) {
-    console.error(`[fmp] ${endpoint} failed:`, e);
+    logger.error('fmp_failed', { endpoint }, e);
     return [];
   }
 }
@@ -223,7 +224,7 @@ export async function getStockPrice(symbol: string): Promise<PriceResult> {
       name: meta?.longName ?? meta?.shortName ?? null,
     };
   } catch (error) {
-    console.error(`[yahoo-finance] getStockPrice(${symbol}) failed:`, error);
+    logger.error('yahoo-finance_failed', { fn: 'getStockPrice', symbol: symbol }, error);
     return { symbol: symbol.toUpperCase(), price: null, name: null };
   }
 }
@@ -267,7 +268,7 @@ export async function getCompanyProfile(
       logo: p.image || '',
     };
   } catch (error) {
-    console.error(`[fmp] getCompanyProfile(${ticker}) failed:`, error);
+    logger.error('fmp_failed', { fn: 'getCompanyProfile', symbol: ticker }, error);
     return null;
   }
 }
@@ -327,7 +328,7 @@ export async function getKeyMetrics(ticker: string): Promise<KeyMetrics | null> 
       freeCashflow:     null,  // TTM total FCF not in TTM endpoints; see AnnualFinancials
     };
   } catch (error) {
-    console.error(`[fmp] getKeyMetrics(${ticker}) failed:`, error);
+    logger.error('fmp_failed', { fn: 'getKeyMetrics', symbol: ticker }, error);
     return null;
   }
 }
@@ -384,7 +385,7 @@ export async function getAnnualFinancials(
       } as AnnualFinancial;
     });
   } catch (error) {
-    console.error(`[fmp] getAnnualFinancials(${ticker}) failed:`, error);
+    logger.error('fmp_failed', { fn: 'getAnnualFinancials', symbol: ticker }, error);
     return [];
   }
 }
@@ -435,7 +436,7 @@ export async function getDividendHistory(
       .filter((d) => d.amount > 0)
       .sort((a, b) => a.date.localeCompare(b.date));
   } catch (error) {
-    console.error(`[yahoo-finance] getDividendHistory(${ticker}) failed:`, error);
+    logger.error('yahoo-finance_failed', { fn: 'getDividendHistory', symbol: ticker }, error);
     return [];
   }
 }
@@ -477,7 +478,7 @@ export async function getPriceHistory(
       }))
       .filter((p) => p.close > 0);
   } catch (error) {
-    console.error(`[yahoo-finance] getPriceHistory(${ticker}) failed:`, error);
+    logger.error('yahoo-finance_failed', { fn: 'getPriceHistory', symbol: ticker }, error);
     return [];
   }
 }

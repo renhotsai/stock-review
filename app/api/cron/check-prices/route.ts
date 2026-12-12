@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'crypto';
+import { logger } from '@/lib/logger';
 import { NextResponse } from 'next/server';
 import { sql, Stock } from '@/lib/db';
 import { getStockPrices, isMarketOpen } from '@/lib/yahoo-finance';
@@ -33,12 +34,13 @@ function isAuthorized(authHeader: string | null, secret: string): boolean {
 }
 
 export async function GET(request: Request) {
+  const startedAt = Date.now();
   // Fail closed: without CRON_SECRET nobody may call this endpoint (#12).
   // Vercel Cron sends `Authorization: Bearer $CRON_SECRET` automatically once the
   // env var is set; the GitHub Actions scheduler sends the same header.
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
-    console.error('Cron check-prices: CRON_SECRET is not set, refusing to run');
+    logger.error('cron_misconfigured', { route: 'cron/check-prices', missing: 'CRON_SECRET' });
     return NextResponse.json({ error: 'CRON_SECRET is not configured' }, { status: 500 });
   }
   if (!isAuthorized(request.headers.get('authorization'), cronSecret)) {
@@ -57,7 +59,7 @@ export async function GET(request: Request) {
   // instead of only when a stock happens to cross its entry price.
   const missing = missingEmailConfig();
   if (missing.length > 0) {
-    console.error(`Cron check-prices: missing env vars: ${missing.join(', ')}`);
+    logger.error('cron_misconfigured', { route: 'cron/check-prices', missing });
     return NextResponse.json(
       { error: `Missing configuration: ${missing.join(', ')}` },
       { status: 500 },
@@ -165,7 +167,7 @@ export async function GET(request: Request) {
           /[^\s<>"']+@[^\s<>"']+/g,
           '[email]',
         );
-        console.error(`Cron check-prices: alert for ${label} failed:`, err);
+        logger.error('cron_alert_failed', { route: 'cron/check-prices', symbol: label }, err);
         failed.push({ symbol: label, error: message });
       }
     }
@@ -178,10 +180,17 @@ export async function GET(request: Request) {
       failed,
       timestamp: new Date().toISOString(),
     };
+    logger[failed.length > 0 ? 'error' : 'info']('cron_done', {
+      route: 'cron/check-prices',
+      ms: Date.now() - startedAt,
+      checked: symbols.length,
+      alerts: alerts.length,
+      failed: failed.length,
+    });
     // Non-2xx when any alert failed, so schedulers flag the run as failed.
     return NextResponse.json(body, { status: failed.length > 0 ? 500 : 200 });
   } catch (error) {
-    console.error('Cron check-prices error:', error);
+    logger.error('route_error', { route: 'GET /api/cron/check-prices', ms: Date.now() - startedAt }, error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPriceHistory, PeriodOption } from '@/lib/yahoo-finance';
 import type { PricePoint } from '@/types/financials';
+import { logger } from '@/lib/logger';
 
 export const maxDuration = 30;
 
@@ -19,7 +20,7 @@ export async function GET(
     const data: PricePoint[] = await getPriceHistory(ticker, period);
     return NextResponse.json(data);
   } catch (error) {
-    console.error('GET /api/financials/[ticker]/price-history error:', error);
+    logger.error('route_error', { route: 'GET /api/financials/[ticker]/price-history' }, error);
     return NextResponse.json({ error: 'Failed to fetch price history' }, { status: 500 });
   }
 }
