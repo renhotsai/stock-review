@@ -84,9 +84,9 @@ function PricingContent({ subscriptionStatus, hasCustomer, isLoggedIn, periodEnd
     }
   }
 
-  const isPro = subscriptionStatus === 'active';
-  const isCanceling = subscriptionStatus === 'canceling';
   const isPastDue = subscriptionStatus === 'past_due';
+  const isPro = subscriptionStatus === 'active' || isPastDue; // past_due keeps Pro during Stripe retries (#36)
+  const isCanceling = subscriptionStatus === 'canceling';
 
   return (
     <div className="max-w-3xl mx-auto py-8 px-4">
@@ -108,6 +108,8 @@ function PricingContent({ subscriptionStatus, hasCustomer, isLoggedIn, periodEnd
       {isPastDue && (
         <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 mb-6 text-red-700 text-sm">
           {t('pricing.subscriptionPastDue')}
+          {' '}
+          <button onClick={handlePortal} className="underline font-medium">{t('pricing.updatePayment')}</button>
         </div>
       )}
 

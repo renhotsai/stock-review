@@ -29,6 +29,7 @@
     "stockCount": "{count} / {limit} stocks",
     "subscriptionActive": "Pro plan active",
     "subscriptionPastDue": "Payment past due — please update billing",
+    "updatePayment": "Update payment method",
     "subscriptionCanceling": "Your subscription will end on {date}. You can still use Pro features until then.",
     "cancelingPlan": "Expiring",
     "reactivate": "Reactivate",
@@ -37,6 +38,8 @@
     "successDonated": "Thank you for your donation!"
   },
   "dashboard": {
+    "paymentFailed": "Payment failed — Stripe will retry automatically. Update your payment method to keep Pro.",
+    "portalError": "Could not open the billing page. Please try again.",
     "title": "Stock Watchlist",
     "subtitle": "Tracking {count} US stocks · Price updates every 20 min",
     "highScore": "{count} high confidence scores (≥ 7.5)",

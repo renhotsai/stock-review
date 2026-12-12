@@ -70,18 +70,10 @@ export async function POST(request: Request) {
         break;
       }
 
-      case 'invoice.payment_failed': {
-        const invoice = event.data.object as Stripe.Invoice;
-        const customerId = invoice.customer as string;
-
-        const rows = await sql`
-          UPDATE users SET subscription_status = 'past_due'
-          WHERE stripe_customer_id = ${customerId}
-          RETURNING id
-        `;
-        warnIfNoUser(rows, event.type, customerId);
+      case 'invoice.payment_failed':
+        // No status write: customer.subscription.updated carries past_due (and keeps
+        // canceling intact). Pro stays during Stripe's retries (#36).
         break;
-      }
 
       case 'checkout.session.completed': {
         // Donations need no DB update. For subscriptions, sync now so we don't depend on
