@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   try {
     event = stripe.webhooks.constructEvent(rawBody, sig, process.env.STRIPE_WEBHOOK_SECRET!);
   } catch (err) {
-    logger.warn('webhook_bad_signature', { route: 'stripe/webhook' }, err);
+    logger.error('webhook_bad_signature', { route: 'stripe/webhook' }, err);
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 

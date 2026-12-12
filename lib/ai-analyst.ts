@@ -10,7 +10,7 @@ import {
   getValuationInputs,
 } from '@/lib/yahoo-finance';
 import { getOrFetch } from '@/lib/financial-cache';
-import { logger } from './logger';
+import { logger } from '@/lib/logger';
 
 /*
  * Issue #15: the AI is NOT a data source.

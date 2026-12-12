@@ -22,7 +22,7 @@ import {
   type FmpStatementDate,
   type ValuationInputs,
 } from '@/lib/fundamentals';
-import { logger } from './logger';
+import { logger } from '@/lib/logger';
 
 // ── FMP configuration ─────────────────────────────────────────────────────────
 
@@ -224,7 +224,7 @@ export async function getStockPrice(symbol: string): Promise<PriceResult> {
       name: meta?.longName ?? meta?.shortName ?? null,
     };
   } catch (error) {
-    logger.error('yahoo-finance_failed', { fn: 'getStockPrice', symbol: symbol }, error);
+    logger.error('yahoo_finance_failed', { fn: 'getStockPrice', symbol }, error);
     return { symbol: symbol.toUpperCase(), price: null, name: null };
   }
 }
@@ -436,7 +436,7 @@ export async function getDividendHistory(
       .filter((d) => d.amount > 0)
       .sort((a, b) => a.date.localeCompare(b.date));
   } catch (error) {
-    logger.error('yahoo-finance_failed', { fn: 'getDividendHistory', symbol: ticker }, error);
+    logger.error('yahoo_finance_failed', { fn: 'getDividendHistory', symbol: ticker }, error);
     return [];
   }
 }
@@ -478,7 +478,7 @@ export async function getPriceHistory(
       }))
       .filter((p) => p.close > 0);
   } catch (error) {
-    logger.error('yahoo-finance_failed', { fn: 'getPriceHistory', symbol: ticker }, error);
+    logger.error('yahoo_finance_failed', { fn: 'getPriceHistory', symbol: ticker }, error);
     return [];
   }
 }

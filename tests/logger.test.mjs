@@ -22,3 +22,15 @@ test('sensitive keys are redacted, nested too; non-Error throws are kept', () =>
   assert.equal(o.email, '[redacted]');
   assert.equal(o.error.message, 'str');
 });
+
+test('never throws; deep secrets, emails, causes and reserved keys handled', () => {
+  const circ = {}; circ.self = circ;
+  assert.doesNotThrow(() => JSON.parse(formatLog('error', 'x', { circ, n: 10n })));
+  const bad = { get boom() { throw new Error('x'); } };
+  assert.equal(JSON.parse(formatLog('error', 'x', bad)).logError, true);
+  const o = JSON.parse(formatLog('info', 'x', { level: 'debug', a: { b: { c: { d: { token: 't' } } } } }, new Error('bad user@example.com', { cause: new Error('inner') })));
+  assert.equal(o.level, 'info');
+  assert.equal(o.a.b.c.d, '[truncated]');
+  assert.ok(!JSON.stringify(o).includes('user@example.com'));
+  assert.equal(o.error.cause.message, 'inner');
+});
