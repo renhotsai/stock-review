@@ -10,6 +10,7 @@ import {
   getValuationInputs,
 } from '@/lib/yahoo-finance';
 import { getOrFetch } from '@/lib/financial-cache';
+import { logger } from '@/lib/logger';
 
 /*
  * Issue #15: the AI is NOT a data source.
@@ -207,7 +208,7 @@ export async function analyzeStock(ticker: string): Promise<StockAIPayload> {
     try {
       raw = await runAI(apiKey, buildPrompt(t, priceResult.price, fundamentals, fin));
     } catch (err) {
-      console.error('[analyze] OpenAI call failed:', err);
+      logger.error('openai_call_failed', { fn: 'analyze' }, err);
       aiError = describeAIError(err);
     }
   }

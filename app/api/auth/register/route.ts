@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import bcrypt from 'bcryptjs';
+import { logger } from '@/lib/logger';
 
 export async function POST(request: Request) {
   try {
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (error) {
-    console.error('POST /api/auth/register error:', error);
+    logger.error('route_error', { route: 'POST /api/auth/register' }, error);
     return NextResponse.json({ error: '註冊失敗，請稍後再試' }, { status: 500 });
   }
 }
