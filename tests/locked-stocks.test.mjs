@@ -8,9 +8,9 @@ test('free: only the 3 oldest ids stay active', () => {
   assert.deepEqual([...getLockedStockIds(ids, 'free')].sort((a, b) => a - b), [4, 5, 6, 7, 8, 9, 10]);
 });
 
-test('active and canceling keep all 10; past_due/null/canceled follow free', () => {
-  for (const s of ['active', 'canceling']) assert.equal(getLockedStockIds(ids, s).size, 0);
-  for (const s of ['past_due', null, 'canceled']) assert.equal(getLockedStockIds(ids, s).size, 7);
+test('active, canceling and past_due (Stripe retrying) keep all 10; null/canceled follow free', () => {
+  for (const s of ['active', 'canceling', 'past_due']) assert.equal(getLockedStockIds(ids, s).size, 0);
+  for (const s of [null, 'canceled', 'free']) assert.equal(getLockedStockIds(ids, s).size, 7);
 });
 
 test('at or under the limit nothing is locked', () => {

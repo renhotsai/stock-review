@@ -2,8 +2,9 @@ export const FREE_STOCK_LIMIT = 3;
 export const PRO_STOCK_LIMIT = 10;
 
 export function getStockLimit(subscriptionStatus: string | null | undefined): number {
-  // canceling status retains Pro limit until the billing period ends
-  return (subscriptionStatus === 'active' || subscriptionStatus === 'canceling')
+  // canceling keeps Pro until period end; past_due keeps Pro while Stripe retries the charge (#36).
+  // Downgrade happens only when Stripe cancels (customer.subscription.deleted -> free).
+  return (subscriptionStatus === 'active' || subscriptionStatus === 'canceling' || subscriptionStatus === 'past_due')
     ? PRO_STOCK_LIMIT
     : FREE_STOCK_LIMIT;
 }
