@@ -3,6 +3,7 @@ import { sql } from '@/lib/db';
 import { auth } from '@/auth';
 import { getStockLimit } from '@/lib/subscription-config';
 import { getLockedIdsForUser } from '@/lib/stock-access';
+import { logger } from '@/lib/logger';
 
 export async function GET() {
   try {
@@ -17,7 +18,7 @@ export async function GET() {
     `;
     return NextResponse.json(stocks);
   } catch (error) {
-    console.error('GET /api/stocks error:', error);
+    logger.error('route_error', { route: 'GET /api/stocks' }, error);
     return NextResponse.json({ error: 'Failed to fetch stocks' }, { status: 500 });
   }
 }
@@ -131,7 +132,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(stock, { status: 201 });
   } catch (error) {
-    console.error('POST /api/stocks error:', error);
+    logger.error('route_error', { route: 'POST /api/stocks' }, error);
     return NextResponse.json({ error: 'Failed to create stock' }, { status: 500 });
   }
 }

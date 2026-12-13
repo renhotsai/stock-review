@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { analyzeStock } from '@/lib/ai-analyst';
+import { logger } from '@/lib/logger';
 
 export const maxDuration = 60;
 
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
     const payload = await analyzeStock(ticker);
     return NextResponse.json(payload);
   } catch (err) {
-    console.error('[analyze] failed:', err);
+    logger.error('analyze_failed', { route: 'POST /api/stocks/analyze' }, err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : String(err) },
       { status: 500 },
