@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { logger } from '@/lib/logger';
 import { stripe } from '@/lib/stripe';
 import { sql } from '@/lib/db';
 import type Stripe from 'stripe';
@@ -8,10 +9,11 @@ export const runtime = 'nodejs';
 
 // An UPDATE that matches no user means Stripe charged someone we can't find: make it loud (#30).
 function warnIfNoUser(rows: unknown[], eventType: string, customerId: string) {
-  if (rows.length === 0) console.error(`Webhook ${eventType}: no user with stripe_customer_id=${customerId}`);
+  if (rows.length === 0) logger.error('webhook_no_user', { route: 'stripe/webhook', eventType, customerId });
 }
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   const rawBody = await request.text();
   const sig = request.headers.get('stripe-signature');
 
@@ -23,7 +25,7 @@ export async function POST(request: Request) {
   try {
     event = stripe.webhooks.constructEvent(rawBody, sig, process.env.STRIPE_WEBHOOK_SECRET!);
   } catch (err) {
-    console.error('Webhook signature verification failed:', err);
+    logger.error('webhook_bad_signature', { route: 'stripe/webhook' }, err);
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 
@@ -70,18 +72,10 @@ export async function POST(request: Request) {
         break;
       }
 
-      case 'invoice.payment_failed': {
-        const invoice = event.data.object as Stripe.Invoice;
-        const customerId = invoice.customer as string;
-
-        const rows = await sql`
-          UPDATE users SET subscription_status = 'past_due'
-          WHERE stripe_customer_id = ${customerId}
-          RETURNING id
-        `;
-        warnIfNoUser(rows, event.type, customerId);
+      case 'invoice.payment_failed':
+        // No status write: customer.subscription.updated carries past_due (and keeps
+        // canceling intact). Pro stays during Stripe's retries (#36).
         break;
-      }
 
       case 'checkout.session.completed': {
         // Donations need no DB update. For subscriptions, sync now so we don't depend on
@@ -109,9 +103,10 @@ export async function POST(request: Request) {
         break;
     }
 
+    logger.info('webhook_ok', { route: 'stripe/webhook', eventType: event.type, eventId: event.id, ms: Date.now() - startedAt });
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error('Webhook handler error:', error);
+    logger.error('webhook_failed', { route: 'stripe/webhook', eventType: event.type, eventId: event.id, ms: Date.now() - startedAt }, error);
     return NextResponse.json({ error: 'Webhook handler failed' }, { status: 500 });
   }
 }

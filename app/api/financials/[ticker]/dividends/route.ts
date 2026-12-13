@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getOrFetch } from '@/lib/financial-cache';
 import { getDividendHistory } from '@/lib/yahoo-finance';
 import type { DividendRecord } from '@/types/financials';
+import { logger } from '@/lib/logger';
 
 export const maxDuration = 30;
 
@@ -21,7 +22,7 @@ export async function GET(
 
     return NextResponse.json(data);
   } catch (error) {
-    console.error('GET /api/financials/[ticker]/dividends error:', error);
+    logger.error('route_error', { route: 'GET /api/financials/[ticker]/dividends' }, error);
     return NextResponse.json({ error: 'Failed to fetch dividend history' }, { status: 500 });
   }
 }

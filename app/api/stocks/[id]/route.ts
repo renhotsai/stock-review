@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { auth } from '@/auth';
 import { getLockedIdsForUser } from '@/lib/stock-access';
+import { logger } from '@/lib/logger';
 
 export async function GET(
   _request: Request,
@@ -21,7 +22,7 @@ export async function GET(
     }
     return NextResponse.json(stock);
   } catch (error) {
-    console.error('GET /api/stocks/[id] error:', error);
+    logger.error('route_error', { route: 'GET /api/stocks/[id]' }, error);
     return NextResponse.json({ error: 'Failed to fetch stock' }, { status: 500 });
   }
 }
@@ -92,7 +93,7 @@ export async function PUT(
 
     return NextResponse.json(stock);
   } catch (error) {
-    console.error('PUT /api/stocks/[id] error:', error);
+    logger.error('route_error', { route: 'PUT /api/stocks/[id]' }, error);
     return NextResponse.json({ error: 'Failed to update stock' }, { status: 500 });
   }
 }
@@ -112,7 +113,7 @@ export async function DELETE(
     await sql`DELETE FROM stocks WHERE id = ${id} AND user_id = ${userId}`;
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('DELETE /api/stocks/[id] error:', error);
+    logger.error('route_error', { route: 'DELETE /api/stocks/[id]' }, error);
     return NextResponse.json({ error: 'Failed to delete stock' }, { status: 500 });
   }
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import StockTable from '@/components/StockTable';
 import StockSearch from '@/components/StockSearch';
@@ -19,8 +20,22 @@ interface DashboardViewProps {
 
 export default function DashboardView({ stocks, error, highScoreCount, totalCount, stockLimit, subscriptionStatus, periodEnd }: DashboardViewProps) {
   const { t } = useTranslation();
+  const [portalError, setPortalError] = useState(false);
+
+  async function openPortal() {
+    setPortalError(false);
+    try {
+      const res = await fetch('/api/stripe/create-portal', { method: 'POST' });
+      const data = await res.json() as { url?: string };
+      if (!res.ok || !data.url) throw new Error('portal');
+      window.location.href = data.url;
+    } catch {
+      setPortalError(true);
+    }
+  }
   const atLimit = totalCount >= stockLimit;
-  const isPro = subscriptionStatus === 'active' || subscriptionStatus === 'canceling';
+  const isPro = ['active', 'canceling', 'past_due'].includes(subscriptionStatus);
+  const isPastDue = subscriptionStatus === 'past_due';
   const isCanceling = subscriptionStatus === 'canceling';
 
   return (
@@ -58,6 +73,14 @@ export default function DashboardView({ stocks, error, highScoreCount, totalCoun
         <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 mb-4">
           <p className="text-sm text-red-600 font-medium">{t('dashboard.errorTitle')}</p>
           <p className="text-sm text-red-500 mt-0.5">{error}</p>
+        </div>
+      )}
+
+      {isPastDue && (
+        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 mb-4 text-red-700 text-sm">
+          {t('dashboard.paymentFailed')}
+          <button onClick={openPortal} className="ml-2 underline font-medium">{t('pricing.updatePayment')}</button>
+          {portalError && <span className="ml-2">{t('dashboard.portalError')}</span>}
         </div>
       )}
 

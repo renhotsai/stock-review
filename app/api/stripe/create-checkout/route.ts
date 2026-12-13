@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { stripe, isStaleCustomer } from '@/lib/stripe';
 import { sql } from '@/lib/db';
 import { hasLiveSubscription, isBillingStripeStatus } from '@/lib/subscription-status';
+import { logger } from '@/lib/logger';
 
 function getAppUrl(request: Request): string {
   if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ error: 'Invalid type' }, { status: 400 });
   } catch (error) {
-    console.error('POST /api/stripe/create-checkout error:', error);
+    logger.error('route_error', { route: 'POST /api/stripe/create-checkout' }, error);
     const message = error instanceof Error ? error.message : 'Failed to create checkout session';
     return NextResponse.json({ error: message }, { status: 500 });
   }

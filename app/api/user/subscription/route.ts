@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { sql } from '@/lib/db';
+import { logger } from '@/lib/logger';
 
 export async function GET() {
   try {
@@ -21,7 +22,7 @@ export async function GET() {
       hasCustomer: !!user?.stripe_customer_id,
     });
   } catch (error) {
-    console.error('GET /api/user/subscription error:', error);
+    logger.error('route_error', { route: 'GET /api/user/subscription' }, error);
     return NextResponse.json({ error: 'Failed to fetch subscription' }, { status: 500 });
   }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { setupDatabase } from '@/lib/db';
 import { isBearerAuthorized } from '@/lib/bearer-auth';
+import { logger } from '@/lib/logger';
 
 // One-time migration endpoint (#18). Run after deployment:
 //   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<app>/api/setup
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
     await setupDatabase();
     return NextResponse.json({ ok: true, message: 'Database schema is up to date.' });
   } catch (error) {
-    console.error('Setup failed:', error);
+    logger.error('route_error', { route: 'POST /api/setup' }, error);
     return NextResponse.json({ ok: false, error: 'Setup failed' }, { status: 500 });
   }
 }
