@@ -1,7 +1,7 @@
 // Run with: npm test  (Node 22.18+ strips TypeScript types natively)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateValuation, getPriceStatus, getFairBandUpper } from '../lib/valuation.ts';
+import { calculateValuation, calculateScore, getPriceStatus, getFairBandUpper } from '../lib/valuation.ts';
 
 const brkb = { type: 'Asset', bvps: 260, discount_factor: 1.2 };
 
@@ -54,4 +54,19 @@ test('Growth: fair = EPS Ã— PE multiple (growth_rate stores PE), review = fair Ã
   const { fairValue, reviewValue } = calculateValuation({ type: 'Growth', eps_value: 4, growth_rate: 25.45 });
   assert.ok(Math.abs(fairValue - 101.8) < 1e-9);
   assert.ok(Math.abs(reviewValue - 122.16) < 1e-9);
+});
+
+test('calculateScore: empty = 0, max-good profile = 8.5, per-option points', () => {
+  assert.equal(calculateScore({}), 0);
+  assert.equal(calculateScore({ eps: 'YES', fcf: 'YES', roe: 'YES', int_cov: 'ABOVE_10', moat: 'TWO_MOATS',
+    net_margin: 'ABOVE_20', has_dividends: 'YES', policy: 'YES', tech_risk: 'LOW', mgmt_risk: 'LOW' }), 8.5);
+  assert.equal(calculateScore({ int_cov: 'ABOVE_4' }), 0.5);
+  assert.equal(calculateScore({ int_cov: 'NO_DEBT' }), 1);
+  assert.equal(calculateScore({ moat: 'ONE_MOAT' }), 0.5);
+  assert.equal(calculateScore({ net_margin: 'INCREASING' }), 0.5);
+  assert.equal(calculateScore({ eps: 'YES', tech_risk: 'HIGH' }), 0.5);
+});
+
+test('calculateScore: clamps to 0 (risks cannot go negative)', () => {
+  assert.equal(calculateScore({ tech_risk: 'HIGH', mgmt_risk: 'HIGH' }), 0);
 });
