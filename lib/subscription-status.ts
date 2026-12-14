@@ -14,3 +14,9 @@ export function hasLiveSubscription(dbStatus: string | null | undefined): boolea
 export function isBillingStripeStatus(status: string): boolean {
   return ['active', 'trialing', 'past_due', 'unpaid'].includes(status);
 }
+
+/** Nav button for a user: free → upgrade page, past_due → fix payment, other live → manage (Billing Portal). */
+export function navBillingAction(dbStatus: string | null | undefined): 'upgrade' | 'updatePayment' | 'manage' {
+  if (!hasLiveSubscription(dbStatus)) return 'upgrade';
+  return dbStatus === 'past_due' ? 'updatePayment' : 'manage';
+}
