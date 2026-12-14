@@ -4,6 +4,9 @@
     "logout": "Logout",
     "login": "Login",
     "upgrade": "Upgrade",
+    "portalError": "Could not open billing portal. Try again or use the Pricing page.",
+    "manageSubscription": "Manage subscription",
+    "updatePayment": "Update payment",
     "donate": "Donate $1"
   },
   "pricing": {

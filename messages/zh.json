@@ -4,6 +4,9 @@
     "logout": "登出",
     "login": "登入",
     "upgrade": "升級",
+    "portalError": "無法開啟訂閱管理，請重試或到方案頁。",
+    "manageSubscription": "管理訂閱",
+    "updatePayment": "更新付款方式",
     "donate": "捐贈 $1"
   },
   "pricing": {
