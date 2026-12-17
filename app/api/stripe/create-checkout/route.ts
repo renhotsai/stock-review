@@ -67,7 +67,6 @@ export async function POST(request: Request) {
       const checkoutSession = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: 'subscription',
-        currency: 'cad',
         line_items: [{ price: process.env.STRIPE_SUBSCRIPTION_PRICE_ID!, quantity: 1 }],
         success_url: `${appUrl}/?subscribed=1`,
         cancel_url: `${appUrl}/pricing`,
@@ -80,7 +79,6 @@ export async function POST(request: Request) {
       const checkoutSession = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: 'payment',
-        currency: 'cad',
         line_items: [{ price: process.env.STRIPE_DONATION_PRICE_ID!, quantity: 1 }],
         success_url: `${appUrl}/?donated=1`,
         cancel_url: `${appUrl}/pricing`,
