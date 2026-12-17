@@ -104,6 +104,7 @@ export async function GET(request: Request) {
     const errors: string[] = [];
     const failed: { symbol: string; error: string }[] = [];
 
+    const queued = new Set<string>();
     // Alerts are grouped per recipient and sent as one digest after the loop (#28).
     const pending = new Map<string, { alert: AlertPayload; label: string; userId: number | null }[]>();
 
@@ -144,10 +145,13 @@ export async function GET(request: Request) {
           LIMIT 1
         `;
 
-        if (existing) {
+        // Rows are written after the send, so also dedupe within this run.
+        const key = `${stock.user_id ?? '-'}:${stock.symbol.toUpperCase()}`;
+        if (existing || queued.has(key)) {
           skipped.push(label);
           continue;
         }
+        queued.add(key);
 
         const group = pending.get(to) ?? [];
         group.push({
@@ -180,13 +184,6 @@ export async function GET(request: Request) {
     for (const [to, group] of Array.from(pending.entries())) {
       try {
         await sendPriceAlertDigest(to, group.map(g => g.alert), appUrl);
-        for (const g of group) {
-          await sql`
-            INSERT INTO notifications (symbol, current_price, entry_price, user_id)
-            VALUES (${g.alert.symbol}, ${g.alert.currentPrice}, ${g.alert.entryPrice}, ${g.userId})
-          `;
-          alerts.push(g.label);
-        }
       } catch (err) {
         // Strip addresses: this body ends up in public GitHub Actions logs.
         const message = (err instanceof Error ? err.message : String(err)).replace(
@@ -195,6 +192,20 @@ export async function GET(request: Request) {
         );
         logger.error('cron_alert_failed', { route: 'cron/check-prices' }, err);
         for (const g of group) failed.push({ symbol: g.label, error: message });
+        continue;
+      }
+      // Email is out: a failed row insert only means a re-send next run, so record per row.
+      for (const g of group) {
+        alerts.push(g.label);
+        try {
+          await sql`
+            INSERT INTO notifications (symbol, current_price, entry_price, user_id)
+            VALUES (${g.alert.symbol}, ${g.alert.currentPrice}, ${g.alert.entryPrice}, ${g.userId})
+          `;
+        } catch (err) {
+          logger.error('cron_notification_record_failed', { route: 'cron/check-prices', symbol: g.label }, err);
+          failed.push({ symbol: g.label, error: 'sent but not recorded' });
+        }
       }
     }
 
