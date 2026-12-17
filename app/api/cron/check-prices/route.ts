@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { sql, Stock } from '@/lib/db';
 import { getStockPrices, isMarketOpen } from '@/lib/yahoo-finance';
 import { missingEmailConfig } from '@/lib/mailer';
-import { sendPriceAlert } from '@/lib/resend';
+import { sendPriceAlertDigest, type AlertPayload } from '@/lib/resend';
 import { getLockedStockIds } from '@/lib/subscription-config';
 
 export const maxDuration = 60;
@@ -104,6 +104,10 @@ export async function GET(request: Request) {
     const errors: string[] = [];
     const failed: { symbol: string; error: string }[] = [];
 
+    const queued = new Set<string>();
+    // Alerts are grouped per recipient and sent as one digest after the loop (#28).
+    const pending = new Map<string, { alert: AlertPayload; label: string; userId: number | null }[]>();
+
     for (const stock of stocks) {
       // Run logs are public (GitHub Actions), so label by user id, never email.
       const label = `${stock.symbol}#${stock.user_id ?? '-'}`;
@@ -141,26 +145,29 @@ export async function GET(request: Request) {
           LIMIT 1
         `;
 
-        if (existing) {
+        // Rows are written after the send, so also dedupe within this run.
+        const key = `${stock.user_id ?? '-'}:${stock.symbol.toUpperCase()}`;
+        if (existing || queued.has(key)) {
           skipped.push(label);
           continue;
         }
+        queued.add(key);
 
-        await sendPriceAlert(to, {
-          symbol: stock.symbol,
-          name: priceResult.name ?? stock.name,
-          currentPrice: priceResult.price,
-          entryPrice,
-          reviewPrice,
-          type: stock.type,
+        const group = pending.get(to) ?? [];
+        group.push({
+          alert: {
+            id: stock.id,
+            symbol: stock.symbol,
+            name: priceResult.name ?? stock.name,
+            currentPrice: priceResult.price,
+            entryPrice,
+            reviewPrice,
+            type: stock.type,
+          },
+          label,
+          userId: stock.user_id,
         });
-
-        await sql`
-          INSERT INTO notifications (symbol, current_price, entry_price, user_id)
-          VALUES (${stock.symbol}, ${priceResult.price}, ${entryPrice}, ${stock.user_id})
-        `;
-
-        alerts.push(label);
+        pending.set(to, group);
       } catch (err) {
         // Strip addresses: this body ends up in public GitHub Actions logs.
         const message = (err instanceof Error ? err.message : String(err)).replace(
@@ -169,6 +176,36 @@ export async function GET(request: Request) {
         );
         logger.error('cron_alert_failed', { route: 'cron/check-prices', symbol: label }, err);
         failed.push({ symbol: label, error: message });
+      }
+    }
+
+    // One digest per recipient; record notifications only after the send succeeds.
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
+    for (const [to, group] of Array.from(pending.entries())) {
+      try {
+        await sendPriceAlertDigest(to, group.map(g => g.alert), appUrl);
+      } catch (err) {
+        // Strip addresses: this body ends up in public GitHub Actions logs.
+        const message = (err instanceof Error ? err.message : String(err)).replace(
+          /[^\s<>"']+@[^\s<>"']+/g,
+          '[email]',
+        );
+        logger.error('cron_alert_failed', { route: 'cron/check-prices' }, err);
+        for (const g of group) failed.push({ symbol: g.label, error: message });
+        continue;
+      }
+      // Email is out: a failed row insert only means a re-send next run, so record per row.
+      for (const g of group) {
+        alerts.push(g.label);
+        try {
+          await sql`
+            INSERT INTO notifications (symbol, current_price, entry_price, user_id)
+            VALUES (${g.alert.symbol}, ${g.alert.currentPrice}, ${g.alert.entryPrice}, ${g.userId})
+          `;
+        } catch (err) {
+          logger.error('cron_notification_record_failed', { route: 'cron/check-prices', symbol: g.label }, err);
+          failed.push({ symbol: g.label, error: 'sent but not recorded' });
+        }
       }
     }
 
