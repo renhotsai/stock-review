@@ -161,7 +161,7 @@ function PricingContent({ subscriptionStatus, hasCustomer, isLoggedIn, periodEnd
             )}
           </div>
           <p className="text-3xl font-bold text-gray-900 mb-1">
-            $10 CAD
+            US$10
             <span className="text-base font-normal text-gray-500">{t('pricing.perMonth')}</span>
           </p>
           <ul className="space-y-2 mt-4 text-sm text-gray-600 mb-6">
