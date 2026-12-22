@@ -18,3 +18,11 @@ test('billing Stripe statuses', () => {
   assert.equal(isBillingStripeStatus('canceled'), false);
   assert.equal(isBillingStripeStatus('incomplete_expired'), false);
 });
+
+test('nav billing button per status', async () => {
+  const { navBillingAction } = await import('../lib/subscription-status.ts');
+  for (const s of ['free', null, undefined, 'canceled']) assert.equal(navBillingAction(s), 'upgrade');
+  assert.equal(navBillingAction('active'), 'manage');
+  assert.equal(navBillingAction('canceling'), 'manage');
+  assert.equal(navBillingAction('past_due'), 'updatePayment');
+});
